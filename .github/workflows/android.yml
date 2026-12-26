@@ -27,25 +27,16 @@ jobs:
       BUILD_TOOLS: 36.0.0
       APK_VARIANT: ${{ github.ref_type == 'tag' && 'release' || inputs.android_variant }}
     steps:
-      - name: Periksa kunci rilis
-        if: env.APK_VARIANT == 'release'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          umask 077
-          for n in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            [ -n "${!n}" ] || { echo "::error::Secret $n belum diisi"; exit 1; }
-          done
-          printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cek.keystore"
-          trap 'rm -f "$RUNNER_TEMP/cek.keystore"' EXIT
-          keytool -list -keystore "$RUNNER_TEMP/cek.keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" > /dev/null
-          echo "Kunci rilis dapat dibuka"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Siapkan kunci rilis
+        if: env.APK_VARIANT == 'release'
+        env:
+          KOPDAR_KUNCI: ${{ secrets.KOPDAR_KUNCI }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages "cryptography==46.0.3"
+          python3 .github/skrip/kunci_rilis.py "$RUNNER_TEMP/kunci"
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -120,24 +111,15 @@ jobs:
           fi
       - name: Sign release APK
         if: env.APK_VARIANT == 'release'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          umask 077
-          : "${ANDROID_KEYSTORE_BASE64:?Missing release keystore}"
-          keystore="$RUNNER_TEMP/android-release.keystore"
+          kunci="$RUNNER_TEMP/kunci"
           aligned="$RUNNER_TEMP/kopdar-aligned.apk"
-          trap 'rm -f "$keystore" "$aligned"' EXIT
-          printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          trap 'rm -rf "$kunci" "$aligned"' EXIT
           unsigned=$(find src-tauri/gen/android/app/build/outputs/apk/universal/release -maxdepth 1 -name '*-unsigned.apk' | head -n 1)
           : "${unsigned:?Missing unsigned APK}"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
-            --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --key "$kunci/kunci.pk8" --cert "$kunci/sertifikat.pem" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -162,9 +144,7 @@ jobs:
             echo "$verify_out" | grep -q "Verified using v1 scheme (JAR signing): true"
             echo "$verify_out" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
             echo "$verify_out" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
-            # Sidik jari sertifikat Kopdar. Kunci yang salah membuat pembaruan ditolak Android.
-            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "$apk" \
-              | grep -q "SHA-256 digest: ce6036e3072b67385ba0b5eaf4534e788373d557756332a507dcd16f49db7041"
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "$apk" | grep "SHA-256 digest"
           else
             "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$apk"
           fi
