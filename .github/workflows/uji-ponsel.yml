@@ -3,6 +3,13 @@ name: Uji Kopdar di emulator
 # Menjalankan aplikasi di emulator Android dan mencetak tangkapan layar ke log. Tidak membuat rilis.
 on:
   workflow_dispatch:
+    inputs:
+      langkah:
+        description: Langkah yang dijalankan, pisahkan dengan spasi. Kosong berarti semua.
+        default: ""
+      api:
+        description: Versi API Android. "terbaru" memilih image paling baru.
+        default: "35"
 
 permissions:
   contents: read
@@ -52,9 +59,21 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           pip install --quiet websocket-client pillow
+      - name: Pilih versi Android
+        id: api
+        env:
+          API: ${{ inputs.api }}
+        run: |
+          DAFTAR="$("$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' | sort -uV)"
+          echo "$DAFTAR" | tail -8
+          if [ "$API" = terbaru ]; then API="$(echo "$DAFTAR" | tail -1 | cut -d';' -f2 | sed 's/android-//')"; fi
+          echo "dipakai: $API"
+          echo "api=$API" >> "$GITHUB_OUTPUT"
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          LANGKAH: ${{ inputs.langkah }}
         with:
-          api-level: 35
+          api-level: ${{ steps.api.outputs.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_7

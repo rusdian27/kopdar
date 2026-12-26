@@ -2,7 +2,7 @@
 
 Dipakai oleh .github/workflows/uji-ponsel.yml. Tidak masuk ke akun mana pun.
 """
-import base64, json, re, subprocess, sys, time, urllib.request
+import base64, json, os, re, subprocess, sys, time, urllib.request
 import websocket
 from io import BytesIO
 from PIL import Image
@@ -162,7 +162,51 @@ def pembaruan():
     sh("input keyevent 4"); time.sleep(2)
 
 
-for n, f in (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi)):
+UKUR = """(()=>{const l=visualViewport,a=document.activeElement,k=e=>{if(!e)return null;const r=e.getBoundingClientRect();return [Math.round(r.top-l.offsetTop),Math.round(r.bottom-l.offsetTop)]};
+  return JSON.stringify({dpr:devicePixelRatio,layar:innerHeight,terlihat:Math.round(l.height),geser:Math.round(l.offsetTop),kt:document.documentElement.style.getPropertyValue('--kt'),
+    fokus:a.id||a.tagName,isian:k(a.matches('input,textarea')?a:null),kepala:k(document.querySelector('.sh header')||document.querySelector('.hd')),simpan:k(document.querySelector('.sh .bt.p'))})})()"""
+
+
+def sentuh(pilih, tunggu=3.0):
+    """Sentuhan jari sungguhan, supaya papan ketik keluar seperti di ponsel."""
+    r = js(f"(()=>{{const e=document.querySelector('{pilih}');if(!e)return null;const r=e.getBoundingClientRect(),d=devicePixelRatio;return [Math.round((r.left+r.width/2)*d),Math.round((r.top-visualViewport.offsetTop+r.height/2)*d)]}})()")
+    print("sentuh", pilih, r)
+    if r:
+        sh(f"input tap {r[0]} {r[1]}")
+    time.sleep(tunggu)
+
+
+def periksa_ketik(nama):
+    """Isian yang aktif dan judul layar harus terlihat utuh di atas papan ketik."""
+    foto(nama)
+    u = json.loads(js(UKUR))
+    m = re.search(r"type=ime[^\n]*?frame=\[\d+,(\d+)\]\[\d+,(\d+)\][^\n]*visible=true", sh("dumpsys window InputMethod; dumpsys window"))
+    batas = int(m[1]) / u["dpr"] if m else None
+    lulus = bool(batas and u["isian"] and u["isian"][0] >= 0 and u["isian"][1] <= batas + 1 and u["kepala"] and u["kepala"][0] >= -1 and not u["geser"])
+    print("KETIK", nama, "LULUS" if lulus else "GAGAL", "papan ketik mulai", batas, json.dumps(u))
+
+
+def ketik():
+    sh("settings put secure show_ime_with_hard_keyboard 1")
+    js("location.hash='catatan'"); time.sleep(1.5)
+    sentuh("[data-a=catbaru]"); periksa_ketik("20-catatan-baru")
+    sh("input text Uji"); time.sleep(1); sh("input keyevent 4"); time.sleep(2); foto("21-catatan-tanpa-ketik")
+    sentuh("#fi"); periksa_ketik("22-catatan-sentuh")
+    js("document.querySelector('.sh [data-a=tutup]').click()"); time.sleep(1.5)
+    js("location.hash='templat'"); time.sleep(1.5)
+    sentuh("[data-a=tplbaru]"); periksa_ketik("23-prompt-baru")
+    sentuh("#tp"); periksa_ketik("24-prompt-isi")
+    js("document.querySelector('.sh [data-a=tutup]').click()"); time.sleep(1.5)
+    print("akun:", js("window.__TAURI_INTERNALS__.invoke('add_account',{providerId:'muse',alias:'Uji'}).then(s=>{const a=s.accounts.find(x=>x.providerId==='muse');return a&&a.uuid})"))
+    js("location.hash='chat';setTimeout(()=>location.reload(),300)"); time.sleep(6); foto("25-daftar")
+    sentuh("#view .sc [data-a=buka],#view .sc [data-a=chat],#view .sc a"); sentuh("#ta"); periksa_ketik("26-chat")
+
+
+SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik))
+PILIH = os.environ.get("LANGKAH", "").split()
+for n, f in SEMUA:
+    if PILIH and n not in PILIH:
+        continue
     langkah(n, f)
 print("== galat sistem")
 print(sh("logcat -d -b crash | tail -60"))
