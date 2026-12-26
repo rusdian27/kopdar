@@ -5,6 +5,7 @@ mod doc_extract;
 mod extensions;
 mod group_orchestrator;
 mod group_transport;
+mod kopdar;
 #[cfg(desktop)]
 mod im_channel;
 #[cfg(desktop)]
@@ -1005,16 +1006,19 @@ async fn set_app_language(
   let english = match language.as_str() {
     "en" => true,
     "zh-CN" => false,
+    // Teks sistem memakai bahasa Inggris, kecuali notifikasi yang sudah punya terjemahan Indonesia.
+    "id" => true,
     _ => return Err("Unsupported app language".to_string()),
   };
+  kopdar::atur_bahasa(language == "id");
   app.state::<Arc<SessionManager>>().set_ui_language(english);
 
   #[cfg(desktop)]
   {
     let (toggle, quit, tooltip) = if english {
-      ("Show / Hide Window", "Quit 叠号", "叠号 · AI Account Manager")
+      ("Show / Hide Window", "Quit Kopdar", "Kopdar · AI Account Manager")
     } else {
-      ("显示 / 隐藏窗口", "退出叠号", "叠号 · AI 助手账号切换器")
+      ("显示 / 隐藏窗口", "退出Kopdar", "Kopdar · AI 助手账号切换器")
     };
     let items = app.state::<TrayItems>();
     items.toggle.set_text(toggle).map_err(|err| err.to_string())?;
@@ -2269,7 +2273,7 @@ async fn account_auth(
   is_register: bool,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
-    return Err("仅账号管理页可以登录叠号账号".to_string());
+    return Err("仅账号管理页可以登录Kopdar账号".to_string());
   }
   mgr
     .account_auth(&app, server_url, username, password, invite_code, is_register)
@@ -2320,7 +2324,7 @@ async fn account_logout(
   webview: tauri::Webview,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
-    return Err("仅账号管理页可以退出叠号账号".to_string());
+    return Err("仅账号管理页可以退出Kopdar账号".to_string());
   }
   mgr.account_logout(&app).await
 }
@@ -3032,13 +3036,17 @@ pub fn run() {
   #[cfg(mobile)]
   let builder = builder.plugin(platform::mobile::init());
 
+  #[cfg(target_os = "android")]
+  let builder = builder.plugin(platform::mobile::kopdar::init());
+
   let builder = extensions::register_plugins(builder);
 
   builder
     .setup(|app| {
       let app_data_dir = app.path().app_data_dir()?;
-      let session_mgr = Arc::new(SessionManager::new(app_data_dir));
+      let session_mgr = Arc::new(SessionManager::new(app_data_dir.clone()));
       app.manage(Arc::clone(&session_mgr));
+      kopdar::mulai(app.handle(), &session_mgr, app_data_dir);
 
       #[cfg(desktop)]
       {
@@ -3047,7 +3055,7 @@ pub fn run() {
 
         let toggle_item = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏窗口", true, None::<&str>)?;
         let sep_item = PredefinedMenuItem::separator(app)?;
-        let quit_item = MenuItem::with_id(app, "tray_quit", "退出叠号", true, None::<&str>)?;
+        let quit_item = MenuItem::with_id(app, "tray_quit", "退出Kopdar", true, None::<&str>)?;
         let tray_menu = Menu::with_items(app, &[&toggle_item, &sep_item, &quit_item])?;
         let tray_icon = match app.default_window_icon().cloned() {
           Some(icon) => icon,
@@ -3056,7 +3064,7 @@ pub fn run() {
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
-          .tooltip("叠号 · AI 助手账号切换器")
+          .tooltip("Kopdar · AI 助手账号切换器")
           .show_menu_on_left_click(false)
           .on_menu_event(|app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),
@@ -3236,6 +3244,19 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
+      kopdar::kopdar_muat,
+      kopdar::kopdar_atur,
+      kopdar::kopdar_nada_kustom,
+      kopdar::kopdar_nada_data,
+      kopdar::kopdar_otomasi_simpan,
+      kopdar::kopdar_otomasi_hapus,
+      kopdar::kopdar_otomasi_kirim,
+      kopdar::kopdar_terlihat,
+      kopdar::kopdar_cari,
+      kopdar::kopdar_galeri,
+      kopdar::kopdar_topik_buka,
+      kopdar::kopdar_topik_hapus,
+      kopdar::kopdar_ponsel,
       get_manager_state,
       select_provider,
       add_account,

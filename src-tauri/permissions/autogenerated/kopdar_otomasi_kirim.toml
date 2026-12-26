@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-otomasi-kirim"
+description = "Enables the kopdar_otomasi_kirim command without any pre-configured scope."
+commands.allow = ["kopdar_otomasi_kirim"]
+
+[[permission]]
+identifier = "deny-kopdar-otomasi-kirim"
+description = "Denies the kopdar_otomasi_kirim command without any pre-configured scope."
+commands.deny = ["kopdar_otomasi_kirim"]

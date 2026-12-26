@@ -531,6 +531,9 @@ impl SessionManager {
         task_cards: Vec::new(),
         relay_templates: Vec::new(),
         automation: Default::default(),
+        active_topic_id: None,
+        active_topic_title: None,
+        archived_topics: Vec::new(),
       };
       let new_id = record.id.clone();
       let group_payload = Self::group_metadata_event_payload(&record);
@@ -1406,12 +1409,7 @@ impl SessionManager {
     Ok(snap)
   }
 
-  pub async fn start_group_new_topic(
-    &self,
-    group_id: String,
-    keep_shared_context: bool,
-  ) -> Result<ManagerSnapshot, String> {
-    let mut locked = self.inner.lock().await;
+  fn group_topic_index(locked: &InnerState, group_id: &str) -> Result<usize, String> {
     let idx = locked
       .store
       .group_chats
@@ -1429,21 +1427,45 @@ impl SessionManager {
     }) {
       return Err("有成员正在回复或等待审批，请等待完成后再开启新话题".to_string());
     }
-    let prev_msgs = std::mem::take(&mut locked.store.group_chats[idx].messages);
-    let prev_bindings = std::mem::take(&mut locked.store.group_chats[idx].thread_bindings);
-    let prev_ctx = locked.store.group_chats[idx].shared_context.clone();
-    if !keep_shared_context {
-      locked.store.group_chats[idx].shared_context.clear();
+    Ok(idx)
+  }
+
+  /// Pindahkan percakapan grup yang sedang dibuka ke arsip topik. Percakapan kosong dilewati.
+  pub(super) fn archive_current_group_topic(group: &mut GroupChatRecord) {
+    let id = group
+      .active_topic_id
+      .take()
+      .unwrap_or_else(|| crate::storage::GROUP_FIRST_TOPIC.to_string());
+    let title = group.active_topic_title.take().filter(|s| !s.trim().is_empty());
+    let thread_bindings = std::mem::take(&mut group.thread_bindings);
+    let messages = std::mem::take(&mut group.messages);
+    if messages.is_empty() {
+      return;
     }
+    let title = title.unwrap_or_else(|| Self::build_topic_title_from_messages(&messages));
+    group.archived_topics.retain(|t| t.id != id);
+    group.archived_topics.insert(
+      0,
+      crate::storage::GroupTopic { id, title, updated_at_ms: now_ms(), thread_bindings, messages },
+    );
+    group.archived_topics.truncate(crate::storage::MAX_ARCHIVED_TOPICS);
+  }
+
+  /// Simpan perubahan topik. Jika gagal, grup dikembalikan seperti semula.
+  fn commit_group_topic_change(
+    &self,
+    locked: &mut InnerState,
+    idx: usize,
+    before: GroupChatRecord,
+  ) -> Result<(), String> {
     if let Err(err) = locked.persist_metadata() {
-      let g = &mut locked.store.group_chats[idx];
-      g.messages = prev_msgs;
-      g.thread_bindings = prev_bindings;
-      g.shared_context = prev_ctx;
+      locked.store.group_chats[idx] = before;
       return Err(err);
     }
+    self.mark_store_dirty();
+    let group_id = before.id;
     if let Ok(mut map) = self.group_webview_interactions.lock() {
-      for m in &prev_msgs {
+      for m in &before.messages {
         if let Some(tx) = map.remove(&m.id) {
           let _ = tx.send(("deny".to_string(), None));
         }
@@ -1451,15 +1473,76 @@ impl SessionManager {
     }
     self.cancel_group_cue_watchers_for_group(&group_id);
     self.cancel_group_dot_watchers_for_group(&group_id);
-    locked
-      .group_context_synced
-      .retain(|(gid, _), _| gid != &group_id);
-    locked
-      .group_member_context_ids
-      .retain(|(gid, _), _| gid != &group_id);
-    locked
-      .group_channel_last_account
-      .retain(|(gid, _), _| gid != &group_id);
+    locked.group_context_synced.retain(|(gid, _), _| gid != &group_id);
+    locked.group_member_context_ids.retain(|(gid, _), _| gid != &group_id);
+    locked.group_channel_last_account.retain(|(gid, _), _| gid != &group_id);
+    Ok(())
+  }
+
+  pub async fn start_group_new_topic(
+    &self,
+    group_id: String,
+    keep_shared_context: bool,
+  ) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    let idx = Self::group_topic_index(&locked, &group_id)?;
+    let before = locked.store.group_chats[idx].clone();
+    let group = &mut locked.store.group_chats[idx];
+    if !group.messages.is_empty() {
+      Self::archive_current_group_topic(group);
+      group.active_topic_id = Some(format!("topic-{}", Uuid::new_v4().simple()));
+    }
+    group.thread_bindings.clear();
+    if !keep_shared_context {
+      group.shared_context.clear();
+    }
+    self.commit_group_topic_change(&mut locked, idx, before)?;
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  pub async fn switch_group_topic(
+    &self,
+    group_id: String,
+    topic_id: String,
+  ) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    let idx = Self::group_topic_index(&locked, &group_id)?;
+    let before = locked.store.group_chats[idx].clone();
+    let group = &mut locked.store.group_chats[idx];
+    let pos = group
+      .archived_topics
+      .iter()
+      .position(|t| t.id == topic_id)
+      .ok_or_else(|| "未找到目标历史话题".to_string())?;
+    let target = group.archived_topics.remove(pos);
+    Self::archive_current_group_topic(group);
+    group.active_topic_id = (target.id != crate::storage::GROUP_FIRST_TOPIC).then_some(target.id);
+    group.active_topic_title = Some(target.title);
+    group.thread_bindings = target.thread_bindings;
+    group.messages = target.messages;
+    self.commit_group_topic_change(&mut locked, idx, before)?;
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  pub async fn delete_group_topic(
+    &self,
+    group_id: String,
+    topic_id: String,
+  ) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    let idx = locked
+      .store
+      .group_chats
+      .iter()
+      .position(|g| g.id == group_id)
+      .ok_or_else(|| "未找到对应的群聊".to_string())?;
+    let before = locked.store.group_chats[idx].archived_topics.clone();
+    locked.store.group_chats[idx].archived_topics.retain(|t| t.id != topic_id);
+    if let Err(err) = locked.persist_metadata() {
+      locked.store.group_chats[idx].archived_topics = before;
+      return Err(err);
+    }
+    self.mark_store_dirty();
     Ok(Self::snapshot_from_locked(&locked))
   }
 

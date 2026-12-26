@@ -1,8 +1,8 @@
 services:
-  diehao-sync:
+  kopdar-sync:
     image: muse-ai-kopdar-sync-server:latest
     # build: .
-    container_name: diehao-sync-server
+    container_name: kopdar-sync-server
     restart: unless-stopped
     ports:
       - "8787:8787"

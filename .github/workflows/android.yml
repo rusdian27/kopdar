@@ -19,6 +19,8 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write # menerbitkan rilis saat tag versi dibuat
     timeout-minutes: 70
     env:
       NDK_VERSION: 28.2.13676358
@@ -143,3 +145,17 @@ jobs:
           name: muse-ai-kopdar-android-universal-${{ env.APK_VARIANT }}
           path: ${{ runner.temp }}/muse-ai-kopdar-*.apk
           if-no-files-found: error
+      # Fitur Pembaruan di aplikasi membaca APK dari GitHub Releases. Hanya tag versi yang diterbitkan.
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versi=$(node -p "require('./package.json').version")
+          if [ "v$versi" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME tidak sama dengan versi aplikasi $versi" >&2
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/muse-ai-kopdar-release.apk" "$RUNNER_TEMP/kopdar-$versi.apk"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/kopdar-$versi.apk" \
+            --repo "$GITHUB_REPOSITORY" --title "Kopdar $versi" --generate-notes

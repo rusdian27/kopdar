@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Mutex, OnceCell};
 use url::Url;
 
-const PRO_PUBLIC_KEY_B64: &str = match option_env!("DIEHAO_PRO_PUBLIC_KEY_B64") {
+const PRO_PUBLIC_KEY_B64: &str = match option_env!("KOPDAR_PRO_PUBLIC_KEY_B64") {
   Some(v) => v,
   None => "",
 };

@@ -313,6 +313,39 @@ impl SessionManager {
     Ok((payload, cookie_account_count))
   }
 
+  /// Gabungkan topik grup dari cadangan. Tiap topik masuk ke topik dengan id yang sama, tidak saling tercampur.
+  pub(super) fn merge_group_topics(
+    existing: &mut GroupChatRecord,
+    active_id: Option<String>,
+    active_title: Option<String>,
+    messages: Vec<GroupChatMessage>,
+    mut topics: Vec<crate::storage::GroupTopic>,
+  ) {
+    use crate::storage::{GroupTopic, GROUP_FIRST_TOPIC, MAX_ARCHIVED_TOPICS};
+    if !messages.is_empty() {
+      let title = active_title.unwrap_or_else(|| Self::build_topic_title_from_messages(&messages));
+      topics.insert(0, GroupTopic {
+        id: active_id.unwrap_or_else(|| GROUP_FIRST_TOPIC.to_string()),
+        title,
+        updated_at_ms: messages.last().map(|m| m.created_at_ms).unwrap_or_default(),
+        thread_bindings: Vec::new(),
+        messages,
+      });
+    }
+    let current = existing.active_topic_id.clone().unwrap_or_else(|| GROUP_FIRST_TOPIC.to_string());
+    for topic in topics {
+      if topic.id == current {
+        Self::merge_chat_messages(&mut existing.messages, topic.messages);
+      } else if let Some(local) = existing.archived_topics.iter_mut().find(|t| t.id == topic.id) {
+        Self::merge_chat_messages(&mut local.messages, topic.messages);
+      } else {
+        existing.archived_topics.push(topic);
+      }
+    }
+    existing.archived_topics.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+    existing.archived_topics.truncate(MAX_ARCHIVED_TOPICS);
+  }
+
   fn merge_chat_messages(local: &mut Vec<GroupChatMessage>, incoming: Vec<GroupChatMessage>) {
     let mut positions: HashMap<_, _> = local.iter().enumerate()
       .map(|(index, message)| (message.id.clone(), index)).collect();
@@ -982,7 +1015,7 @@ impl SessionManager {
           };
           existing.automation = grp.automation;
           existing.automation.last_daily_report_date = merged_report_date;
-          Self::merge_chat_messages(&mut existing.messages, grp.messages);
+          Self::merge_group_topics(existing, grp.active_topic_id, grp.active_topic_title, grp.messages, grp.archived_topics);
         } else if !grp.members.is_empty() {
           locked.store.group_chats.push(grp);
           merged_groups += 1;
@@ -1069,8 +1102,8 @@ impl SessionManager {
           for topic in dc.archived_topics {
             Self::merge_chat_topic(existing, topic);
           }
-          if existing.archived_topics.len() > 30 {
-            existing.archived_topics.truncate(30);
+          if existing.archived_topics.len() > crate::storage::MAX_ARCHIVED_TOPICS {
+            existing.archived_topics.truncate(crate::storage::MAX_ARCHIVED_TOPICS);
           }
         } else {
           locked.store.cue_direct_chats.push(dc);
@@ -3834,7 +3867,7 @@ impl SessionManager {
         w.sync_device_id.clone(),
       ));
     }
-    Err("请先登录叠号账号".to_string())
+    Err("请先登录Kopdar账号".to_string())
   }
 
   pub async fn account_auth(

@@ -1,4 +1,4 @@
-module diehao/mobile-sing-box
+module kopdar/mobile-sing-box
 
 go 1.25.0
 

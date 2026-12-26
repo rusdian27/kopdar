@@ -211,7 +211,7 @@ impl SessionManager {
       self
         .send_muse_side_chat_with_tracking(
           target_key,
-          "叠号网关旁聊",
+          "Kopdar网关旁聊",
           proxy_url.as_ref(),
           &cookie_header,
           prompt,
@@ -1335,10 +1335,10 @@ impl SessionManager {
           }
           let now_check = now_ms();
           let Some(host) = locked.remote_hosts.get(target_id) else {
-            return Err("目标电脑当前离线，请确认电脑端叠号已启动并连接同步".to_string());
+            return Err("目标电脑当前离线，请确认电脑端Kopdar已启动并连接同步".to_string());
           };
           if now_check.saturating_sub(host.last_seen_ms) > 120_000 {
-            return Err("目标电脑心跳已超时，请确认电脑端叠号保持运行".to_string());
+            return Err("目标电脑心跳已超时，请确认电脑端Kopdar保持运行".to_string());
           }
           if !host.remote_control_enabled {
             return Err("目标电脑尚未在设置中开启「允许远程控制」".to_string());
@@ -3182,10 +3182,10 @@ impl SessionManager {
           }
           let now_check = now_ms();
           let Some(host) = locked.remote_hosts.get(target_id) else {
-            return Err("目标电脑当前离线，请确认电脑端叠号已启动并连接同步".to_string());
+            return Err("目标电脑当前离线，请确认电脑端Kopdar已启动并连接同步".to_string());
           };
           if now_check.saturating_sub(host.last_seen_ms) > 120_000 {
-            return Err("目标电脑心跳已超时，请确认电脑端叠号保持运行".to_string());
+            return Err("目标电脑心跳已超时，请确认电脑端Kopdar保持运行".to_string());
           }
           if !host.remote_control_enabled {
             return Err("目标电脑尚未在设置中开启「允许远程控制」".to_string());
@@ -4387,7 +4387,7 @@ impl SessionManager {
     match first_user {
       Some(txt) if !txt.trim().is_empty() => {
         let mut chars = txt.trim().chars();
-        let head: String = chars.by_ref().take(24).collect();
+        let head: String = chars.by_ref().take(48).collect();
         if chars.next().is_some() {
           format!("{head}…")
         } else {
@@ -4447,8 +4447,8 @@ impl SessionManager {
     };
     chat.archived_topics.retain(|t| t.id != topic_id);
     chat.archived_topics.insert(0, archived);
-    if chat.archived_topics.len() > 30 {
-      chat.archived_topics.truncate(30);
+    if chat.archived_topics.len() > crate::storage::MAX_ARCHIVED_TOPICS {
+      chat.archived_topics.truncate(crate::storage::MAX_ARCHIVED_TOPICS);
     }
   }
 

@@ -514,7 +514,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
 
   deinit {
     probeTimer?.invalidate()
-    mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "diehaoDesktop")
+    mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "kopdarDesktop")
     cancelAllDownloads()
     AccountSessionCoordinator.shared.detachController(self)
   }
@@ -673,7 +673,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     cancelAllDownloads()
     pendingDismiss = false
     probeTimer?.invalidate()
-    mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "diehaoDesktop")
+    mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "kopdarDesktop")
     mainWebView?.removeFromSuperview()
     mainWebView = nil
 
@@ -724,7 +724,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     } else {
       config.preferences.javaScriptEnabled = true
     }
-    config.userContentController.add(WeakScriptMessageProxy(self), name: "diehaoDesktop")
+    config.userContentController.add(WeakScriptMessageProxy(self), name: "kopdarDesktop")
     config.userContentController.addUserScript(
       WKUserScript(source: Self.hookInitScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
     )
@@ -909,12 +909,12 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     ]
     let payloadData = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{}".utf8)
     let payloadStr = String(data: payloadData, encoding: .utf8) ?? "{}"
-    let js = "window.__diehaoOnDesktopResult && window.__diehaoOnDesktopResult((\(reqArrStr))[0], \(payloadStr));"
+    let js = "window.__kopdarOnDesktopResult && window.__kopdarOnDesktopResult((\(reqArrStr))[0], \(payloadStr));"
     mainWebView?.evaluateJavaScript(js, completionHandler: nil)
   }
 
   func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard message.name == "diehaoDesktop" else { return }
+    guard message.name == "kopdarDesktop" else { return }
     guard let bodyStr = message.body as? String,
           let data = bodyStr.data(using: .utf8),
           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1874,8 +1874,8 @@ extension AccountWebViewController: WKDownloadDelegate {
           showDownloadMessage(
             title: AccountSessionLanguage.text("下载完成", "Download complete"),
             message: AccountSessionLanguage.text(
-              "已保存到「文件」→「叠号」→ Downloads：\(name)",
-              "Saved in Files → 叠号 → Downloads: \(name)"
+              "已保存到「文件」→「Kopdar」→ Downloads：\(name)",
+              "Saved in Files → Kopdar → Downloads: \(name)"
             )
           )
           return

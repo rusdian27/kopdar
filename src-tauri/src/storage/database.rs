@@ -53,6 +53,13 @@ fn direct_owner(id: &str, topic: Option<&str>) -> String {
   format!("direct:{id}:{}", topic.unwrap_or_default())
 }
 
+fn group_owner(id: &str, topic: Option<&str>) -> String {
+  match topic {
+    Some(topic) if topic != GROUP_FIRST_TOPIC => format!("group:{id}:{topic}"),
+    _ => format!("group:{id}"),
+  }
+}
+
 fn create_schema(connection: &Connection) -> DbResult<()> {
   for table in TABLES {
     connection.execute_batch(&format!(
@@ -217,11 +224,22 @@ impl Writer<'_> {
         task_cards: group.task_cards.clone(),
         relay_templates: group.relay_templates.clone(),
         automation: group.automation.clone(),
-        members: Vec::new(), messages: Vec::new(),
+        active_topic_id: group.active_topic_id.clone(),
+        active_topic_title: group.active_topic_title.clone(),
+        archived_topics: Vec::new(), members: Vec::new(), messages: Vec::new(),
       };
       self.put("groups", "", &group.id, position, &head)?;
       self.collection("group_members", &group.id, &group.members, |member| account_id(&member.provider_id, &member.uuid))?;
-      self.messages(format!("group:{}", group.id), &group.messages, GROUP_WINDOW)?;
+      self.messages(group_owner(&group.id, group.active_topic_id.as_deref()), &group.messages, GROUP_WINDOW)?;
+      let topics = format!("group:{}", group.id);
+      for (topic_position, topic) in group.archived_topics.iter().enumerate() {
+        let head = GroupTopic {
+          id: topic.id.clone(), title: topic.title.clone(), updated_at_ms: topic.updated_at_ms,
+          thread_bindings: topic.thread_bindings.clone(), messages: Vec::new(),
+        };
+        self.put("topics", &topics, &topic.id, topic_position, &head)?;
+        self.messages(group_owner(&group.id, Some(&topic.id)), &topic.messages, GROUP_WINDOW)?;
+      }
     }
     for (position, chat) in store.cue_direct_chats.iter().enumerate() {
       let id = chat_id(chat);
@@ -357,7 +375,11 @@ impl Reader<'_> {
     }
     for group in &mut store.group_chats {
       group.members = reader.collection("group_members", &group.id)?;
-      group.messages = reader.messages(format!("group:{}", group.id))?;
+      group.messages = reader.messages(group_owner(&group.id, group.active_topic_id.as_deref()))?;
+      group.archived_topics = reader.collection("topics", &format!("group:{}", group.id))?;
+      for topic in &mut group.archived_topics {
+        topic.messages = reader.messages(group_owner(&group.id, Some(&topic.id)))?;
+      }
     }
     for chat in &mut store.cue_direct_chats {
       let id = chat_id(chat);
@@ -375,8 +397,13 @@ fn conversations<'a>(
   groups: &'a mut [GroupChatRecord],
   chats: &'a mut [CueDirectChatRecord],
 ) -> impl Iterator<Item = (String, &'a mut Vec<GroupChatMessage>, usize)> {
-  let groups = groups.iter_mut().map(|group| {
-    (format!("group:{}", group.id), &mut group.messages, GROUP_WINDOW)
+  let groups = groups.iter_mut().flat_map(|group| {
+    let id = group.id.clone();
+    let active = group_owner(&id, group.active_topic_id.as_deref());
+    std::iter::once((active, &mut group.messages, GROUP_WINDOW))
+      .chain(group.archived_topics.iter_mut().map(move |topic| {
+        (group_owner(&id, Some(&topic.id)), &mut topic.messages, GROUP_WINDOW)
+      }))
   });
   let direct = chats.iter_mut().flat_map(|chat| {
     let id = chat_id(chat);
@@ -406,7 +433,9 @@ fn prepare_topics(store: &mut AccountsStoreFile) {
 
 fn recover_interrupted(store: &mut AccountsStoreFile) -> bool {
   let mut changed = false;
-  let groups = store.group_chats.iter_mut().flat_map(|group| &mut group.messages);
+  let groups = store.group_chats.iter_mut().flat_map(|group| {
+    group.messages.iter_mut().chain(group.archived_topics.iter_mut().flat_map(|topic| &mut topic.messages))
+  });
   let direct = store.cue_direct_chats.iter_mut().flat_map(|chat| {
     chat.messages.iter_mut().chain(chat.archived_topics.iter_mut().flat_map(|topic| &mut topic.messages))
   });
@@ -503,7 +532,7 @@ impl Database {
         (copy, index)
       }
       SCHEMA => Reader::load(&transaction, false)?,
-      _ => return Err("数据库版本不兼容，请使用更新版本的叠号".into()),
+      _ => return Err("数据库版本不兼容，请使用更新版本的Kopdar".into()),
     };
     transaction.commit()?;
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -692,7 +721,7 @@ mod tests {
 
   impl TempDir {
     fn new(prefix: &str) -> Self {
-      let path = std::env::temp_dir().join(format!("diehao-db-{prefix}-{}", Uuid::new_v4().simple()));
+      let path = std::env::temp_dir().join(format!("kopdar-db-{prefix}-{}", Uuid::new_v4().simple()));
       fs::create_dir_all(&path).unwrap();
       Self(path)
     }
@@ -747,6 +776,9 @@ mod tests {
       task_cards: Vec::new(),
       relay_templates: Vec::new(),
       automation: Default::default(),
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     }
   }
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-galeri"
+description = "Enables the kopdar_galeri command without any pre-configured scope."
+commands.allow = ["kopdar_galeri"]
+
+[[permission]]
+identifier = "deny-kopdar-galeri"
+description = "Denies the kopdar_galeri command without any pre-configured scope."
+commands.deny = ["kopdar_galeri"]

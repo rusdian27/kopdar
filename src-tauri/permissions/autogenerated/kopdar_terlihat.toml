@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-terlihat"
+description = "Enables the kopdar_terlihat command without any pre-configured scope."
+commands.allow = ["kopdar_terlihat"]
+
+[[permission]]
+identifier = "deny-kopdar-terlihat"
+description = "Denies the kopdar_terlihat command without any pre-configured scope."
+commands.deny = ["kopdar_terlihat"]

@@ -1,11 +1,11 @@
-# Diehao Sync Server (`diehao-sync-server`)
+# Kopdar Sync Server (`kopdar-sync-server`)
 
-Self-hosted, zero-knowledge multi-device sync backend for **Diehao (Multi-Agent Account Manager)**.
+Self-hosted, zero-knowledge multi-device sync backend for **Kopdar (Multi-Agent Account Manager)**.
 Supports user/device authentication, optimistic-locked encrypted snapshots, incremental encrypted event logs (group chats, direct chats, notes), WebSocket realtime push, and encrypted blob storage.
 
 ## Quick Start (Docker)
 
-Uses prebuilt multi-arch image `ghcr.io/ldjx7/diehao-sync-server:latest` (`linux/amd64`, `linux/arm64`):
+Uses prebuilt multi-arch image `ghcr.io/rusdimori-cloud/kopdar-sync-server:latest` (`linux/amd64`, `linux/arm64`):
 
 ```bash
 cd sync-server

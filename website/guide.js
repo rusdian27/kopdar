@@ -33,18 +33,18 @@ socks5://user-session-{rand}:pass@us.example.com:1000
 # 一次展开多个本地端口（自动生成 17891~17895）
 http://127.0.0.1:17891-17895`;
 
-  const DOCKER_SYNC_CMD = `docker run -d --name diehao-sync \\
-  -p 8787:8787 -v diehao_sync:/data \\
-  ghcr.io/ldjx7/diehao-sync-server:latest`;
+  const DOCKER_SYNC_CMD = `docker run -d --name kopdar-sync \\
+  -p 8787:8787 -v kopdar_sync:/data \\
+  ghcr.io/rusdimori-cloud/kopdar-sync-server:latest`;
 
-  const MCP_EXAMPLE = `# 给 Claude Code / Codex 连的本地地址（在叠号里可直接一键复制）
+  const MCP_EXAMPLE = `# 给 Claude Code / Codex 连的本地地址（在Kopdar里可直接一键复制）
 http://127.0.0.1:<端口>/mcp
 Authorization: Bearer <密钥>
 
-# 在叠号里接入外部浏览器工具（Stdio 预设）
+# 在Kopdar里接入外部浏览器工具（Stdio 预设）
 npx -y @playwright/mcp@latest`;
 
-  const MAC_XATTR_CMD = `xattr -rd com.apple.quarantine /Applications/叠号.app`;
+  const MAC_XATTR_CMD = `xattr -rd com.apple.quarantine /Applications/Kopdar.app`;
 
   const WIN_HASH_CMD = `Get-FileHash .\\account-manager-windows-x64-setup.exe -Algorithm SHA256`;
 
@@ -56,7 +56,7 @@ npx -y @playwright/mcp@latest`;
       steps: [
         {
           badge: "第 1 步 · 装好",
-          title: "打开叠号（别被系统拦截吓到）",
+          title: "打开Kopdar（别被系统拦截吓到）",
           body: "Mac 把图标拖进「应用程序」；若提示“已损坏”，复制 1.1 里的命令运行一次。Windows 弹窗点「更多信息 → 仍要运行」。",
         },
         {
@@ -86,7 +86,7 @@ npx -y @playwright/mcp@latest`;
       steps: [
         {
           badge: "Step 1 · Install",
-          title: "Open Diehao",
+          title: "Open Kopdar",
           body: "On macOS, drag the app into Applications; if warned it is damaged, run the command in 1.1 once. On Windows, click More info → Run anyway.",
         },
         {
@@ -120,7 +120,7 @@ npx -y @playwright/mcp@latest`;
         title: "第一章 · 安装、登录与基础设置",
         subtitle: "把第一个账号顺利用起来，顺便认识常用设置",
         overview:
-          "叠号会给每个账号开一个独立的“小房间”（系统原生隔离容器），同一平台登再多号也不会串号。升级覆盖安装也不会丢账号。",
+          "Kopdar会给每个账号开一个独立的“小房间”（系统原生隔离容器），同一平台登再多号也不会串号。升级覆盖安装也不会丢账号。",
         tags: ["Muse · Meta", "Hark", "Cue · Manus", "小豆 · 豆包", "ChatGPT · Dot", "Gemini（Cookie）", "自定义站点"],
         sections: [
           {
@@ -130,7 +130,7 @@ npx -y @playwright/mcp@latest`;
             subtitle: "解决首次打开的常见安全拦截提示",
             when: "刚下载好安装包，第一次打开时看这里。",
             steps: [
-              ["macOS：", "打开 .dmg 后务必把「叠号.app」拖到「应用程序」里再启动（别在镜像里直接运行）。若提示“已损坏”或“无法验证开发者”，复制下面命令到终端回车即可；也可先点取消，再去「系统设置 → 隐私与安全性」底部点「仍要打开」。"],
+              ["macOS：", "打开 .dmg 后务必把「Kopdar.app」拖到「应用程序」里再启动（别在镜像里直接运行）。若提示“已损坏”或“无法验证开发者”，复制下面命令到终端回车即可；也可先点取消，再去「系统设置 → 隐私与安全性」底部点「仍要打开」。"],
               ["Windows：", "双击 .exe 若弹出“Windows 已保护你的电脑”，点「更多信息 → 仍要运行」。Win10 精简版打开白屏时，装一下微软的 Edge WebView2 运行时即可。"],
               ["Android：", "按提示允许“安装未知来源应用”后安装；如果提示不支持多账号隔离，去应用商店更新一下系统 WebView 或 Chrome。"],
             ],
@@ -151,7 +151,7 @@ npx -y @playwright/mcp@latest`;
             when: "想加新账号、看还剩多少额度，或者觉得网页太卡想切轻量聊天。",
             steps: [
               ["加内置平台号：", "在左侧栏选 Muse / Hark / Cue / 小豆 / Dot，点右上角「+ 新增」创建独立账号。"],
-              ["ChatGPT · Dot：", "点「+ 新增 → 官方 OAuth 登录」，浏览器里授权完会自动跳回叠号；鼠标放账号上能看 5 小时限额、周限额和 Credits 余额。"],
+              ["ChatGPT · Dot：", "点「+ 新增 → 官方 OAuth 登录」，浏览器里授权完会自动跳回Kopdar；鼠标放账号上能看 5 小时限额、周限额和 Credits 余额。"],
               ["小豆（豆包）：", "点「+ 新增」可选手机号验证码、抖音/豆包/小豆 App 扫码，或者直接粘 Cookie，不用加载完整网页。"],
               ["加其他 AI 网站：", "点左侧底部「+ 添加自定义站点」，内置 ChatGPT、Claude、Gemini、DeepSeek、Kimi、Grok 预设，一键加进隔离窗口。"],
               ["轻量聊天 ↔ 网页窗口：", "协议型平台默认用轻量直连界面（省内存、回复快）；需要改官方网页设置或重新验证时，随时切回网页窗口。"],
@@ -163,20 +163,20 @@ npx -y @playwright/mcp@latest`;
             num: "1.3",
             title: "登录不上？用 Cookie 直接导入",
             subtitle: "专治 Google 第三方登录在内嵌窗口里被拦、转圈的问题",
-            when: "你在叠号窗口里点 Google 登录失败，但在 Chrome 浏览器里本来就能正常用。",
+            when: "你在Kopdar窗口里点 Google 登录失败，但在 Chrome 浏览器里本来就能正常用。",
             rows: [
               ["只导单域（如 muse.ai）", "能正常聊天和看额度，但识别不出真实邮箱（需要点「手动改名」自己备注）。"],
-              ["双域一起导（推荐）", "muse.ai + meta.com 一起导出，叠号会自动同步真实邮箱，点开 Meta 账户中心也是登录态。"],
+              ["双域一起导（推荐）", "muse.ai + meta.com 一起导出，Kopdar会自动同步真实邮箱，点开 Meta 账户中心也是登录态。"],
             ],
             steps: [
               ["先在 Chrome 登录好：", "用平时的 Chrome 打开目标网站（如 muse.ai，建议顺手也打开 accountscenter.meta.com）。"],
               ["用插件导出：", "安装 Chrome 扩展 Get cookies.txt LOCALLY，点 Export All Cookies 复制内容（格式是 cookies.txt 或 JSON 都行）。"],
-              ["粘进叠号：", "在叠号点「+ 新增」，把内容贴进「导入 Cookie（可选）」后点「创建并打开」；已有账号也能点编辑图标覆盖更新。"],
+              ["粘进Kopdar：", "在Kopdar点「+ 新增」，把内容贴进「导入 Cookie（可选）」后点「创建并打开」；已有账号也能点编辑图标覆盖更新。"],
             ],
             images: [
               { src: "./assets/guide/desktop-cookie-import.png", caption: "新增账号弹窗：直接粘贴 Cookie，点「创建并打开」就是已登录状态" },
             ],
-            callout: "放心：叠号会自动过滤域名，只导入当前 AI 网站需要的 Cookie，不会把你其他网站的登录信息混进来。",
+            callout: "放心：Kopdar会自动过滤域名，只导入当前 AI 网站需要的 Cookie，不会把你其他网站的登录信息混进来。",
           },
           {
             id: "accounts-settings",
@@ -248,7 +248,7 @@ npx -y @playwright/mcp@latest`;
             num: "1.3",
             title: "Sign-In Blocked? Import Cookies",
             subtitle: "Fix Google OAuth limits inside embedded browsers",
-            when: "Google login fails inside Diehao even though you are logged in on Chrome.",
+            when: "Google login fails inside Kopdar even though you are logged in on Chrome.",
             rows: [
               ["Single domain (muse.ai only)", "Chat and quotas work, but email cannot be detected automatically (rename manually)."],
               ["Dual domain (recommended)", "Include both muse.ai and meta.com to sync your real email and keep Meta Accounts Center signed in."],
@@ -256,12 +256,12 @@ npx -y @playwright/mcp@latest`;
             steps: [
               ["Log in on Chrome:", "Open the target site (for Muse, also open accountscenter.meta.com)."],
               ["Export cookies:", "Use Get cookies.txt LOCALLY → Export All Cookies (Netscape cookies.txt or JSON)."],
-              ["Paste into Diehao:", "Open + Add → paste into Import Cookie (optional) → Create & Open."],
+              ["Paste into Kopdar:", "Open + Add → paste into Import Cookie (optional) → Create & Open."],
             ],
             images: [
               { src: "./assets/guide/desktop-cookie-import.png", caption: "Add Account dialog: paste cookies and jump straight into a logged-in session" },
             ],
-            callout: "Safe by default: Diehao filters out unrelated domains automatically.",
+            callout: "Safe by default: Kopdar filters out unrelated domains automatically.",
           },
           {
             id: "accounts-settings",
@@ -325,7 +325,7 @@ npx -y @playwright/mcp@latest`;
             subtitle: "v0.9.0+ 已内置文档文本提取，长文件直接拖进去问",
             when: "要让 AI 看 PDF / Word / Excel / 图片，或者聊太久怕它忘记前面规则。",
             steps: [
-              ["直接拖文件进去：", "单聊和群聊都支持拖拽或粘贴图片、视频、音频、PDF、Word（docx）、Excel（xlsx）等常见文件（单次最多 3 个、单文件 ≤ 20MB），叠号会自动提取文档文字给模型读。"],
+              ["直接拖文件进去：", "单聊和群聊都支持拖拽或粘贴图片、视频、音频、PDF、Word（docx）、Excel（xlsx）等常见文件（单次最多 3 个、单文件 ≤ 20MB），Kopdar会自动提取文档文字给模型读。"],
               ["直接预览结果：", "AI 回传的 PDF 可以直接在聊天气泡里翻页看，也能一键复制或存到你设好的下载目录。"],
               ["防跑偏小工具：", "点群聊顶部工具栏，可以写「共享上下文 / 技能（Skills）」固定规则；一段任务聊完点「沉淀本轮结论」，再开「新话题」就清爽多了。"],
             ],
@@ -421,7 +421,7 @@ npx -y @playwright/mcp@latest`;
           {
             id: "proxy-pool",
             num: "3.1",
-            title: "最省心：用叠号自带的「代理池」",
+            title: "最省心：用Kopdar自带的「代理池」",
             subtitle: "粘贴订阅 → 测速筛选 → 勾账号绑定，电脑手机都能用",
             when: "你有机场订阅链接，想最快速地给不同账号分不同节点。",
             steps: [
@@ -457,11 +457,11 @@ npx -y @playwright/mcp@latest`;
             num: "3.3",
             title: "习惯用 Clash Verge？分端口绑号 3 步走",
             subtitle: "只适合桌面端喜欢在 Clash 里手动点选节点的用户",
-            when: "你不想用叠号订阅池，想继续在 Clash Verge 界面里管节点。",
+            when: "你不想用Kopdar订阅池，想继续在 Clash Verge 界面里管节点。",
             steps: [
               ["写入扩展脚本：", "打开 Clash Verge → 左侧「订阅」→ 找到「全局扩展脚本」右键「编辑文件」，把下面脚本粘进去保存启用。"],
               ["给每个出口选节点：", "回到左侧「代理」页，你会看到「账号1出口」「账号2出口」……分别给它们选不同节点。"],
-              ["回叠号绑定并测速：", "在对应账号「账号设置 → 独立代理」填 http://127.0.0.1:17891（第二个填 17892，以此类推），点「测速查IP」确认出口不一样就完成了。"],
+              ["回Kopdar绑定并测速：", "在对应账号「账号设置 → 独立代理」填 http://127.0.0.1:17891（第二个填 17892，以此类推），点「测速查IP」确认出口不一样就完成了。"],
             ],
             code: {
               label: "Clash Verge 全局扩展脚本（默认分 5 个端口 17891~17895）",
@@ -531,7 +531,7 @@ npx -y @playwright/mcp@latest`;
             steps: [
               ["Add script:", "In Clash Verge → Profiles → Global Extension Script → Edit File, paste the script below and save."],
               ["Pick nodes:", "Open Proxies and assign different nodes to Account1Exit, Account2Exit, etc."],
-              ["Bind in Diehao:", "Set each account's proxy to http://127.0.0.1:17891, 17892… and click Test & Check IP."],
+              ["Bind in Kopdar:", "Set each account's proxy to http://127.0.0.1:17891, 17892… and click Test & Check IP."],
             ],
             code: {
               label: "Clash Verge Global Extension Script",
@@ -721,7 +721,7 @@ npx -y @playwright/mcp@latest`;
             subtitle: "默认有安全护栏：删文件、跑命令先问你，按快捷键立刻急停",
             when: "想让 AI 帮你截图、点鼠标、开软件、读写文件、跑命令，或出门用手机远程指挥电脑。",
             steps: [
-              ["开启开关：", "进入「内置大脑 → 电脑控制」，勾选「允许叠号中的 AI 助手控制当前电脑」。Mac 第一次用按提示打开「屏幕录制」和「辅助功能」权限。"],
+              ["开启开关：", "进入「内置大脑 → 电脑控制」，勾选「允许Kopdar中的 AI 助手控制当前电脑」。Mac 第一次用按提示打开「屏幕录制」和「辅助功能」权限。"],
               ["选安全档位（建议默认）：", "推荐「键鼠自动 · Shell/写文件审批」——平时点鼠标自动做，碰到敲命令和改文件会先弹窗等你点允许；也能设前台黑名单防止乱点银行/聊天窗口。"],
               ["开手机远程控电脑：", "先在桌面端连上「自建实时同步」（4.3），再勾选「允许已同步设备远程控制本机」。之后手机端消息列表就会出现在线的 💻 电脑 Agent，发指令就能远程干活并传回文件。"],
             ],
@@ -734,8 +734,8 @@ npx -y @playwright/mcp@latest`;
             subtitle: "两句话分清：对外给别人用，对内给自己装工具",
             when: "你在用 Claude Code / Codex，或者想给内置大脑装上浏览器自动化等插件工具。",
             rows: [
-              ["对外（Local MCP Server）", "让 Claude Code / Codex 来调用叠号的桌面控制能力。仅监听本机 127.0.0.1，带密钥鉴权。"],
-              ["对内（外部 MCP Client）", "给叠号内置大脑装外部工具（如 Playwright 控浏览器、读写本地文件），支持 Stdio 和 HTTP。"],
+              ["对外（Local MCP Server）", "让 Claude Code / Codex 来调用Kopdar的桌面控制能力。仅监听本机 127.0.0.1，带密钥鉴权。"],
+              ["对内（外部 MCP Client）", "给Kopdar内置大脑装外部工具（如 Playwright 控浏览器、读写本地文件），支持 Stdio 和 HTTP。"],
             ],
             steps: [
               ["对外开启：", "进「内置大脑 → MCP 工具」，勾「开启本地 HTTP MCP 服务」，点「复制 Claude / Codex 配置」贴到对应工具即可。"],
@@ -789,7 +789,7 @@ npx -y @playwright/mcp@latest`;
             subtitle: "Expose desktop tools outward or attach external tools inward",
             when: "Connecting Claude Code / Codex or adding Playwright MCP tools.",
             rows: [
-              ["Server (Outbound)", "Let Claude Code / Codex call Diehao desktop tools via loopback 127.0.0.1 with Bearer Token auth."],
+              ["Server (Outbound)", "Let Claude Code / Codex call Kopdar desktop tools via loopback 127.0.0.1 with Bearer Token auth."],
               ["Client (Inbound)", "Attach external Stdio or HTTP MCP tools (e.g., Playwright) for the Built-in Brain."],
             ],
             steps: [
@@ -810,31 +810,31 @@ npx -y @playwright/mcp@latest`;
       zh: {
         shortTitle: "浏览器扩展·通道·笔记",
         title: "第六章 · 扩展、微信/QQ 远程聊与笔记本",
-        subtitle: "把叠号接到你平时最常用的浏览器和聊天软件里",
+        subtitle: "把Kopdar接到你平时最常用的浏览器和聊天软件里",
         overview:
-          "装好浏览器伴侣扩展后不用切回叠号；连上微信或 QQ 出门也能随时指挥 AI；全局笔记本让不同平台共享同一份长期记忆。",
+          "装好浏览器伴侣扩展后不用切回Kopdar；连上微信或 QQ 出门也能随时指挥 AI；全局笔记本让不同平台共享同一份长期记忆。",
         tags: ["Chrome / Edge 扩展", "微信 iLink", "QQ 机器人", "Markdown 笔记本"],
         sections: [
           {
             id: "eco-extension",
             num: "6.1",
             title: "Chrome / Edge 侧边栏伴侣扩展",
-            subtitle: "看网页时直接拉出侧栏问叠号，也能自动帮你点网页",
-            when: "不想来回在浏览器和叠号窗口之间切来切去。",
+            subtitle: "看网页时直接拉出侧栏问Kopdar，也能自动帮你点网页",
+            when: "不想来回在浏览器和Kopdar窗口之间切来切去。",
             steps: [
               ["打开桥接：", "桌面端进「设置 → 扩展与通道」，点「应用并启用」，记住页面显示的本地端口和配对密钥。"],
               ["定位扩展文件夹：", "点「一键准备扩展目录」（也可以从 Release 下 account-manager-browser-extension.zip 解压）。"],
               ["拖进浏览器：", "点「复制 chrome://extensions」打开扩展页 → 开右上角「开发者模式」→ 把扩展文件夹直接拖进去。"],
               ["配对开用：", "点扩展图标填好端口和密钥连接；提问时能附带当前网页/截图，输入任务目标还能让 AI 分步自动操作网页（密码、付款、删除会先让你确认）。"],
             ],
-            callout: "提示：叠号升级后，扩展会在空闲时自动热更新，不用每次重新拖。",
+            callout: "提示：Kopdar升级后，扩展会在空闲时自动热更新，不用每次重新拖。",
           },
           {
             id: "eco-channels",
             num: "6.2",
-            title: "微信 / QQ 远程发消息给叠号",
+            title: "微信 / QQ 远程发消息给Kopdar",
             subtitle: "出门在外不方便开电脑，发条微信/QQ 就能让 AI 干活",
-            when: "电脑在家开着叠号，你想用手机微信或 QQ 远程调用里面的号和群。",
+            when: "电脑在家开着Kopdar，你想用手机微信或 QQ 远程调用里面的号和群。",
             steps: [
               ["微信 iLink：", "进桌面端「设置 → 扩展与通道 → + 添加微信 iLink」，选好要绑定的单号或群聊，微信扫码就通了。"],
               ["QQ 机器人：", "点「+ 添加 QQ 机器人」，填 QQ 开放平台的 AppID 和 AppSecret，设好允许发消息的发送者白名单后保存启用。"],
@@ -857,7 +857,7 @@ npx -y @playwright/mcp@latest`;
       en: {
         shortTitle: "Extension, IM & Notes",
         title: "Chapter 6 · Browser Companion, IM & Notebook",
-        subtitle: "Bring Diehao into your browser sidebar, WeChat/QQ, and shared Markdown memory",
+        subtitle: "Bring Kopdar into your browser sidebar, WeChat/QQ, and shared Markdown memory",
         overview:
           "Use accounts from any webpage, message them remotely through WeChat or QQ, and share persistent notes across every AI provider.",
         tags: ["Chrome / Edge", "WeChat iLink", "QQ Bot", "Markdown Notebook"],
@@ -866,7 +866,7 @@ npx -y @playwright/mcp@latest`;
             id: "eco-extension",
             num: "6.1",
             title: "Chrome / Edge Sidebar Companion",
-            subtitle: "Ask Diehao from any webpage or run step-by-step page automation",
+            subtitle: "Ask Kopdar from any webpage or run step-by-step page automation",
             when: "You want AI right next to your browser tab without switching apps.",
             steps: [
               ["Start bridge:", "Open Settings → Extensions & Channels → Apply & Enable. Note the local port and pairing key."],
@@ -874,7 +874,7 @@ npx -y @playwright/mcp@latest`;
               ["Load in browser:", "Open chrome://extensions, turn on Developer Mode, and drag the folder in."],
               ["Connect:", "Click the extension icon, enter port + key, and start asking with page context/screenshots or automating tabs."],
             ],
-            callout: "The extension hot-updates automatically when idle after Diehao upgrades.",
+            callout: "The extension hot-updates automatically when idle after Kopdar upgrades.",
           },
           {
             id: "eco-channels",
@@ -909,8 +909,8 @@ npx -y @playwright/mcp@latest`;
       title: "常见卡点速查",
       subtitle: "进群问之前先看一眼，基本 10 秒能解决",
       items: [
-        ["macOS 提示“已损坏，无法打开”怎么办？", "因为没花钱买苹果开发者公证。先拖进「应用程序」，再在终端运行：xattr -rd com.apple.quarantine /Applications/叠号.app 即可。"],
-        ["点 Google 登录一直转圈或被拦截？", "内嵌浏览器对 Google 登录有限制。直接在平时 Chrome 登录好，用插件导出 Cookie 粘进叠号（详见 1.3）。"],
+        ["macOS 提示“已损坏，无法打开”怎么办？", "因为没花钱买苹果开发者公证。先拖进「应用程序」，再在终端运行：xattr -rd com.apple.quarantine /Applications/Kopdar.app 即可。"],
+        ["点 Google 登录一直转圈或被拦截？", "内嵌浏览器对 Google 登录有限制。直接在平时 Chrome 登录好，用插件导出 Cookie 粘进Kopdar（详见 1.3）。"],
         ["手机扫电脑二维码一直连不上？", "先确认连的是同一个 Wi-Fi，且电脑防火墙没拦；还是不行，就在电脑同步面板勾上「启用官网 / Cloudflare 加密中转通道」重新生成二维码。"],
         ["开了代理池后网页打不开 / 无限转圈？", "多半是电脑本身开着 Clash / 小火箭的 TUN 模式撞车了。去代理池勾上「绕过系统 TUN 直连节点」，再点测速看是不是节点本身失效了。"],
         ["覆盖安装或应用内更新会丢号吗？", "不会。账号配置和登录态都在系统本地目录（v0.8+ 为 SQLite），覆盖升级完整保留。"],
@@ -920,8 +920,8 @@ npx -y @playwright/mcp@latest`;
       title: "Quick Troubleshooting",
       subtitle: "Fast answers to the most common snags",
       items: [
-        ["macOS says the app is damaged?", "Move it to Applications first, then run xattr -rd com.apple.quarantine /Applications/叠号.app in Terminal."],
-        ["Google sign-in is blocked or spinning?", "Sign in on Chrome, export cookies with Get cookies.txt LOCALLY, and paste them into Diehao (see 1.3)."],
+        ["macOS says the app is damaged?", "Move it to Applications first, then run xattr -rd com.apple.quarantine /Applications/Kopdar.app in Terminal."],
+        ["Google sign-in is blocked or spinning?", "Sign in on Chrome, export cookies with Get cookies.txt LOCALLY, and paste them into Kopdar (see 1.3)."],
         ["Phone cannot connect after scanning desktop QR?", "Make sure both are on the same Wi-Fi, or toggle on the Cloudflare encrypted relay option in the desktop Sync panel."],
         ["Webpages fail to load after enabling Proxy Pool?", "If a system TUN VPN is active, enable Bypass System TUN in the pool and re-run Speed Test."],
         ["Will updating erase my accounts?", "No. In-place updates preserve all local configs, SQLite data, and isolated login sessions."],
@@ -932,7 +932,7 @@ npx -y @playwright/mcp@latest`;
   const I18N = {
     zh: {
       skip: "跳到主要内容",
-      brand: "叠号",
+      brand: "Kopdar",
       guide_badge: "图文教程",
       nav_home: "首页",
       nav_c1: "登录",
@@ -943,9 +943,9 @@ npx -y @playwright/mcp@latest`;
       nav_c6: "扩展",
       nav_faq: "问答",
       nav_download_btn: "下载安装包",
-      doc_kicker: "叠号 v0.9.7 使用手册 · 大白话分步指引",
+      doc_kicker: "Kopdar v0.9.7 使用手册 · 大白话分步指引",
       back_home: "← 返回官网首页",
-      doc_title: "叠号怎么用？看这一页就够了",
+      doc_title: "Kopdar怎么用？看这一页就够了",
       doc_desc:
         "先看下面「3 分钟快速开始」把第一个号跑起来，其他功能用到再翻。每小节都按「什么时候用 → 照着 1/2/3 步做」写清楚，点击任意截图可放大。",
       toc_title: "目录导航",
@@ -959,7 +959,7 @@ npx -y @playwright/mcp@latest`;
     },
     en: {
       skip: "Skip to content",
-      brand: "Diehao",
+      brand: "Kopdar",
       guide_badge: "Visual Guide",
       nav_home: "Home",
       nav_c1: "Login",
@@ -970,9 +970,9 @@ npx -y @playwright/mcp@latest`;
       nav_c6: "Extras",
       nav_faq: "FAQ",
       nav_download_btn: "Download",
-      doc_kicker: "Diehao v0.9.7 Handbook · Plain-Language Guide",
+      doc_kicker: "Kopdar v0.9.7 Handbook · Plain-Language Guide",
       back_home: "← Back to Home",
-      doc_title: "How to Use Diehao — One Simple Page",
+      doc_title: "How to Use Kopdar — One Simple Page",
       doc_desc:
         "Start with the 3-Minute Quick Start below to get your first account running. Everything else is organized by When to use → Step 1/2/3. Click any screenshot to zoom.",
       toc_title: "Contents",
@@ -1008,7 +1008,7 @@ npx -y @playwright/mcp@latest`;
   function applyTheme(theme) {
     if (theme === "dark" || theme === "light") {
       document.documentElement.setAttribute("data-theme", theme);
-      safeStorageSet("diehao-theme", theme);
+      safeStorageSet("kopdar-theme", theme);
     }
   }
 
@@ -1443,12 +1443,12 @@ npx -y @playwright/mcp@latest`;
 
   function applyLanguage(lang) {
     currentLang = lang === "en" ? "en" : "zh";
-    safeStorageSet("diehao-lang", currentLang);
+    safeStorageSet("kopdar-lang", currentLang);
     document.documentElement.lang = currentLang === "en" ? "en" : "zh-CN";
     document.title =
       currentLang === "en"
-        ? "How to Use Diehao · Visual Guide"
-        : "叠号怎么用 · 图文使用教程";
+        ? "How to Use Kopdar · Visual Guide"
+        : "Kopdar怎么用 · 图文使用教程";
 
     const dict = I18N[currentLang];
     document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -1463,10 +1463,10 @@ npx -y @playwright/mcp@latest`;
   }
 
   function init() {
-    const savedTheme = safeStorageGet("diehao-theme");
+    const savedTheme = safeStorageGet("kopdar-theme");
     if (savedTheme) applyTheme(savedTheme);
 
-    const savedLang = safeStorageGet("diehao-lang");
+    const savedLang = safeStorageGet("kopdar-lang");
     if (savedLang) {
       currentLang = savedLang === "en" ? "en" : "zh";
     } else if (navigator.language && !navigator.language.toLowerCase().startsWith("zh")) {

@@ -1533,6 +1533,31 @@ pub struct GroupChatRecord {
   pub relay_templates: Vec<GroupRelayTemplate>,
   #[serde(default)]
   pub automation: GroupAutomationConfig,
+  /// Topik grup yang sedang dibuka. `None` berarti topik pertama (kunci lama `group:<id>`).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub active_topic_id: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub active_topic_title: Option<String>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub archived_topics: Vec<GroupTopic>,
+}
+
+/// Id topik pertama sebuah grup. Riwayatnya tetap di kunci lama, jadi data lama tidak perlu dipindah.
+pub const GROUP_FIRST_TOPIC: &str = "utama";
+pub const MAX_ARCHIVED_TOPICS: usize = 100;
+
+/// Topik grup yang tersimpan, lengkap dengan percakapan jarak jauh tiap anggota.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupTopic {
+  pub id: String,
+  pub title: String,
+  #[serde(default)]
+  pub updated_at_ms: u64,
+  #[serde(default)]
+  pub thread_bindings: Vec<GroupThreadBinding>,
+  #[serde(default)]
+  pub messages: Vec<GroupChatMessage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1579,32 +1604,41 @@ pub struct PromptTemplate {
 }
 
 pub fn default_prompt_templates() -> Vec<PromptTemplate> {
-  vec![
-    PromptTemplate {
-      id: "builtin-sum".to_string(),
-      shortcut: "sum".to_string(),
-      title: "总结核心要点".to_string(),
-      content: "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n".to_string(),
-    },
-    PromptTemplate {
-      id: "builtin-tr".to_string(),
-      shortcut: "tr".to_string(),
-      title: "中英专业翻译".to_string(),
-      content: "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语：\n".to_string(),
-    },
-    PromptTemplate {
-      id: "builtin-code".to_string(),
-      shortcut: "code".to_string(),
-      title: "代码审查与优化".to_string(),
-      content: "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n".to_string(),
-    },
-    PromptTemplate {
-      id: "builtin-polish".to_string(),
-      shortcut: "polish".to_string(),
-      title: "润色与精简表达".to_string(),
-      content: "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出：\n".to_string(),
-    },
+  [
+    ("health", "Beri saran kesehatan umum yang singkat dan mudah diikuti, serta kapan perlu ke dokter. Topik: "),
+    ("keuangan", "Rapikan catatan keuangan berikut menjadi tabel: pemasukan, pengeluaran, dan sisa. Beri satu saran hemat. Data: "),
+    ("cuaca", "Beri prakiraan cuaca hari ini dan besok, suhu, peluang hujan, dan saran pakaian. Lokasi: "),
+    ("translate", "Terjemahkan ke bahasa Indonesia, Inggris, dan Jepang dengan gaya natural dan sopan. Teks: "),
   ]
+  .into_iter()
+  .map(|(judul, isi)| PromptTemplate {
+    id: format!("kopdar-{judul}"),
+    shortcut: judul.to_string(),
+    title: judul.to_string(),
+    content: isi.to_string(),
+  })
+  .collect()
+}
+
+/// Ganti prompt bawaan versi lama yang belum pernah diubah. Prompt buatan pengguna tetap utuh.
+pub fn perbarui_prompt_bawaan(daftar: &mut Vec<PromptTemplate>) -> bool {
+  const LAMA: [(&str, &str); 4] = [
+    ("builtin-sum", "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项："),
+    ("builtin-tr", "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语："),
+    ("builtin-code", "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案："),
+    ("builtin-polish", "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出："),
+  ];
+  let jumlah = daftar.len();
+  daftar.retain(|t| !LAMA.iter().any(|(id, isi)| t.id == *id && t.content.trim() == *isi));
+  if daftar.len() == jumlah {
+    return false;
+  }
+  for baru in default_prompt_templates() {
+    if !daftar.iter().any(|t| t.shortcut.eq_ignore_ascii_case(&baru.shortcut)) {
+      daftar.push(baru);
+    }
+  }
+  true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3346,6 +3380,9 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         task_cards,
         relay_templates,
         automation,
+        active_topic_id: None,
+        active_topic_title: None,
+        archived_topics: Vec::new(),
       });
     }
   }
@@ -3410,8 +3447,8 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         }
       }
     }
-    if chat.archived_topics.len() > 30 {
-      chat.archived_topics.truncate(30);
+    if chat.archived_topics.len() > MAX_ARCHIVED_TOPICS {
+      chat.archived_topics.truncate(MAX_ARCHIVED_TOPICS);
       dirty = true;
     }
   }
@@ -3572,6 +3609,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
 
 pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
   let (storage, mut store, mut startup_notice) = AccountStorage::open(path);
+  perbarui_prompt_bawaan(&mut store.prompt_templates);
   let conflicts = detect_conflicts(&store.accounts);
   if !conflicts.is_empty() {
     store.last_committed = None;
@@ -3586,6 +3624,23 @@ mod tests {
     format_cue_role_uuid, migrate_from_value, parse_cue_role_uuid, GroupWorkflowMode, STORE_VERSION,
   };
   use serde_json::json;
+
+  #[test]
+  fn prompt_bawaan_lama_diganti_dan_buatan_pengguna_tetap() {
+    let buat = |id: &str, isi: &str| super::PromptTemplate {
+      id: id.into(), shortcut: id.into(), title: id.into(), content: isi.into(),
+    };
+    let mut daftar = vec![
+      buat("builtin-sum", "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n"),
+      buat("builtin-tr", "isi yang sudah saya ubah"),
+      buat("punya-saya", "halo"),
+    ];
+    assert!(super::perbarui_prompt_bawaan(&mut daftar));
+    let id: Vec<_> = daftar.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(id[..2], ["builtin-tr", "punya-saya"]);
+    assert_eq!(daftar.len(), 6);
+    assert!(!super::perbarui_prompt_bawaan(&mut daftar));
+  }
 
   #[test]
   fn migrate_proxy_url_accepts_camel_snake_and_malformed_types() {

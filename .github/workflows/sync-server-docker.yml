@@ -1,8 +1,7 @@
 name: Build Sync Server Docker
 
+# Hanya dijalankan manual, tidak ikut saat merilis APK.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version_tag:
@@ -51,7 +50,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/ldjx7/diehao-sync-server
+          images: ghcr.io/${{ github.repository_owner }}/kopdar-sync-server
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}

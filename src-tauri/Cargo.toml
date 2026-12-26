@@ -1,6 +1,6 @@
 [package]
 name = "multi-agent-account-manager"
-version = "0.9.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.85"
 
@@ -20,6 +20,7 @@ rusqlite = { version = "0.32.1", features = ["bundled"] }
 serde_yaml = "0.9"
 tokio = { version = "1", features = ["sync", "rt", "macros", "time", "net", "io-util"] }
 url = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
 ed25519-dalek = { version = "2", default-features = false, features = ["fast"] }
@@ -74,3 +75,10 @@ tauri-runtime = "=2.12.3"
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Registry"] }
 wry = { version = "=0.57.2", default-features = false }
+
+# Berkas rilis dikecilkan. Panic tetap "unwind" supaya kegagalan satu tugas tidak menutup aplikasi.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true

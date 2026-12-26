@@ -1016,6 +1016,13 @@ impl SessionManager {
     })
   }
 
+  /// Alamat berkas media di penyimpanan aplikasi, dipakai untuk membukanya dengan aplikasi lain.
+  #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+  pub(crate) async fn berkas_media(&self, app: &AppHandle, cache_file: &str) -> Result<PathBuf, String> {
+    let nama = Self::validate_media_cache_filename(cache_file)?;
+    self.ensure_media_cache_file_local(app, nama).await
+  }
+
   pub async fn save_cached_media_to_downloads(
     &self,
     app: &AppHandle,
@@ -1110,7 +1117,7 @@ impl SessionManager {
       .map_err(|err| err.to_string())?
       .map_err(|err| format!("保存文件失败: {err}"))?;
       let name = destination.file_name().unwrap_or_default().to_string_lossy();
-      Ok(format!("叠号/Downloads/{name}"))
+      Ok(format!("Kopdar/Downloads/{name}"))
     }
   }
 

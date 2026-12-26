@@ -1,3 +1,6 @@
+#[cfg(target_os = "android")]
+pub mod kopdar;
+
 #[cfg(mobile)]
 use serde::{Deserialize, Serialize};
 #[cfg(mobile)]
@@ -545,6 +548,7 @@ pub async fn download_and_install_apk(
   sha256: Option<&str>,
   filename: &str,
   user_agent: &str,
+  install: bool,
 ) -> Result<AndroidInstallApkResponse, String> {
   let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
   bridge
@@ -556,6 +560,7 @@ pub async fn download_and_install_apk(
         "sha256": sha256,
         "filename": filename,
         "userAgent": user_agent,
+        "install": install,
       }),
     )
     .await

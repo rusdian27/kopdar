@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-topik-buka"
+description = "Enables the kopdar_topik_buka command without any pre-configured scope."
+commands.allow = ["kopdar_topik_buka"]
+
+[[permission]]
+identifier = "deny-kopdar-topik-buka"
+description = "Denies the kopdar_topik_buka command without any pre-configured scope."
+commands.deny = ["kopdar_topik_buka"]

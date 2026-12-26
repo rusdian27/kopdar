@@ -39,7 +39,7 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
-pub const APP_TITLE: &str = "叠号";
+pub const APP_TITLE: &str = "Kopdar";
 const MAX_GROUP_MEMBERS: usize = 30;
 const BROWSER_LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 const REVIEW_INLINE_CHAR_LIMIT: usize = 1200;
@@ -652,6 +652,19 @@ fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
     "封禁",
     "银行卡",
     "信用卡",
+    "削除",
+    "消去",
+    "支払",
+    "購入",
+    "決済",
+    "課金",
+    "送金",
+    "振込",
+    "ログアウト",
+    "退会",
+    "解約",
+    "パスワード",
+    "クレジットカード",
   ];
   if cjk_terms.iter().any(|t| combined.contains(t)) {
     return true;
@@ -681,6 +694,36 @@ fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
     "account_delete",
     "rm -rf",
     "format_disk",
+    "hapus",
+    "menghapus",
+    "dihapus",
+    "penghapusan",
+    "hapuskan",
+    "bayar",
+    "membayar",
+    "dibayar",
+    "pembayaran",
+    "bayarkan",
+    "beli",
+    "membeli",
+    "pembelian",
+    "langganan",
+    "berlangganan",
+    "tagihan",
+    "mentransfer",
+    "isi ulang",
+    "top up",
+    "keluar akun",
+    "keluar dari akun",
+    "keluarkan akun",
+    "kata sandi",
+    "sandi",
+    "nonaktifkan",
+    "menonaktifkan",
+    "tutup akun",
+    "kartu kredit",
+    "kartu debit",
+    "rekening",
   ];
   ascii_terms
     .iter()
@@ -741,6 +784,10 @@ fn pick_protocol_auto_approve_decision(
       || low.contains("decline")
       || low.contains("cancel")
       || low.contains("never")
+      || low.contains("tolak")
+      || low.contains("batal")
+      || low.contains("jangan")
+      || low.contains("tidak")
       || raw.contains("拒绝")
       || raw.contains("不允许")
       || raw.contains("不批准")
@@ -1685,7 +1732,10 @@ impl SessionManager {
     self.ui_english.store(english, Ordering::Relaxed);
   }
 
-  fn notification_text<'a>(&self, chinese: &'a str, english: &'a str) -> &'a str {
+  fn notification_text(&self, chinese: &'static str, english: &'static str) -> &'static str {
+    if crate::kopdar::bahasa_indonesia() {
+      return crate::kopdar::teks_notifikasi(english);
+    }
     if self.ui_english.load(Ordering::Relaxed) { english } else { chinese }
   }
 
@@ -1693,6 +1743,9 @@ impl SessionManager {
   pub(crate) fn format_notification_preview(content: &str, has_media: bool, english: bool) -> String {
     let collapsed = content.split_whitespace().collect::<Vec<_>>().join(" ");
     let trimmed = collapsed.trim();
+    if trimmed.is_empty() && crate::kopdar::bahasa_indonesia() {
+      return if has_media { "Mengirim gambar atau berkas" } else { "Balasan baru" }.to_string();
+    }
     if trimmed.is_empty() {
       return match (has_media, english) {
         (true, true) => "[Image or attachment received]",
@@ -1734,6 +1787,23 @@ impl SessionManager {
     }
   }
 
+  /// Android 13 ke atas meminta izin notifikasi lewat dialog sistem.
+  #[cfg(target_os = "android")]
+  pub(crate) async fn minta_izin_notifikasi(app: &AppHandle) -> Result<(), ()> {
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+      use tauri_plugin_notification::{NotificationExt, PermissionState};
+      let notif = app.notification();
+      let mut perm = notif.permission_state().unwrap_or(PermissionState::Denied);
+      if matches!(perm, PermissionState::Prompt | PermissionState::PromptWithRationale) {
+        perm = notif.request_permission().unwrap_or(PermissionState::Denied);
+      }
+      if perm == PermissionState::Granted { Ok(()) } else { Err(()) }
+    })
+    .await
+    .unwrap_or(Err(()))
+  }
+
   #[allow(clippy::too_many_arguments)]
   pub(crate) async fn notify_ai_reply(
     &self,
@@ -1770,7 +1840,7 @@ impl SessionManager {
       )
     };
 
-    if !show_popup && !play_sound {
+    if (!show_popup && !play_sound) || (kind == "alert" && !crate::kopdar::status_akun_aktif()) {
       return;
     }
     if only_when_background
@@ -1800,7 +1870,7 @@ impl SessionManager {
     };
     let _ = app.emit("ai-reply-notify", &payload);
 
-    if show_popup {
+    if show_popup && crate::kopdar::perlu_notifikasi_sistem(kind) {
       let notif_id = self.notification_seq.fetch_add(1, Ordering::SeqCst);
       if let Ok(mut map) = self.notification_targets.lock() {
         if map.len() > 100 {
@@ -1818,12 +1888,27 @@ impl SessionManager {
           },
         );
       }
+      #[cfg(target_os = "android")]
+      {
+        let target = self
+          .notification_targets
+          .lock()
+          .ok()
+          .and_then(|map| map.get(&notif_id).and_then(|t| serde_json::to_string(t).ok()))
+          .unwrap_or_default();
+        if let Err(err) = crate::kopdar::notifikasi_android(app, &title, &body, target, notif_id).await {
+          eprintln!("notifikasi: {err}");
+        }
+      }
+      #[cfg(not(target_os = "android"))]
+      {
       let app_h = app.clone();
       let title_owned = title;
       let body_owned = body;
       let _ = tokio::task::spawn_blocking(move || {
         Self::send_system_notification(&app_h, notif_id, &title_owned, &body_owned);
       });
+      }
     }
   }
 
@@ -1962,11 +2047,11 @@ impl SessionManager {
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("叠号 · 通知测试", "叠号 · Test notification");
+    let title = self.notification_text("Kopdar · 通知测试", "Kopdar · Test notification");
     let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「叠号」发送通知",
-      "Allow notifications for 叠号 in your system settings.",
+      "系统通知权限未授予，请在系统设置中允许「Kopdar」发送通知",
+      "Allow notifications for Kopdar in your system settings.",
     );
     let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
     let task_error = self.notification_text("通知任务异常", "Notification task failed");
@@ -1984,6 +2069,14 @@ impl SessionManager {
     };
     let _ = app.emit("ai-reply-notify", &payload);
 
+    #[cfg(target_os = "android")]
+    if enable_popup {
+      Self::minta_izin_notifikasi(app).await.map_err(|_| permission_error.to_string())?;
+      let _ = (send_error, task_error);
+      crate::kopdar::notifikasi_android(app, title, body, String::new(), 99).await?;
+    }
+
+    #[cfg(not(target_os = "android"))]
     if enable_popup {
       let app_h = app.clone();
       tokio::task::spawn_blocking(move || -> Result<(), String> {

@@ -1,6 +1,6 @@
 # Muse AI Kopdar
 
-Muse AI Kopdar adalah aplikasi Android untuk mengelola banyak akun layanan AI dalam satu tempat, dengan sesi tiap akun yang terpisah. Aplikasi ini adalah fork bersih dari Diehao yang disesuaikan untuk kebutuhan Halo TG2.
+Muse AI Kopdar adalah aplikasi Android untuk mengelola banyak akun layanan AI dalam satu tempat, dengan sesi tiap akun yang terpisah. Aplikasi ini adalah fork bersih dari proyek open source multi-agent-account-manager yang disesuaikan untuk kebutuhan Halo TG2.
 
 ## Catatan fork
 
@@ -20,4 +20,4 @@ Build Android mengikuti konfigurasi Tauri di folder `src-tauri`.
 
 ## Lisensi dan atribusi
 
-Muse AI Kopdar adalah turunan dari Diehao (multi-agent-account-manager) karya ldjx7, yang dirilis di bawah Apache License 2.0. Teks lisensi lengkap ada di berkas `LICENSE`. Atribusi penulis asli dipertahankan sesuai ketentuan lisensi tersebut.
+Muse AI Kopdar adalah turunan dari proyek open source multi-agent-account-manager karya ldjx7, yang dirilis di bawah Apache License 2.0. Teks lisensi lengkap ada di berkas `LICENSE`. Atribusi penulis asli dipertahankan sesuai ketentuan lisensi tersebut.

@@ -1,11 +1,13 @@
 {
   "name": "muse-ai-kopdar",
   "private": true,
-  "version": "0.9.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:mobile": "tsc && vite build --config vite.mobile.config.ts",
+    "dev:mobile": "vite --config vite.mobile.config.ts",
     "preview": "vite preview",
     "tauri": "tauri"
   },

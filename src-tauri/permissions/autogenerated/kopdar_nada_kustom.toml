@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-nada-kustom"
+description = "Enables the kopdar_nada_kustom command without any pre-configured scope."
+commands.allow = ["kopdar_nada_kustom"]
+
+[[permission]]
+identifier = "deny-kopdar-nada-kustom"
+description = "Denies the kopdar_nada_kustom command without any pre-configured scope."
+commands.deny = ["kopdar_nada_kustom"]

@@ -5,11 +5,11 @@ const DEFAULT_CONFIG = {
   token: "",
 };
 
-const STORAGE_CONFIG_KEY = "diehao_bridge_config";
-const AUTO_RELOAD_KEY = "diehao_ext_auto_reload";
-const DISMISSED_UPDATE_KEY = "diehao_ext_dismissed_ver";
-const PANEL_LANG_KEY = "diehao_panel_lang";
-const KEEPALIVE_ALARM = "diehao-bridge-keepalive";
+const STORAGE_CONFIG_KEY = "kopdar_bridge_config";
+const AUTO_RELOAD_KEY = "kopdar_ext_auto_reload";
+const DISMISSED_UPDATE_KEY = "kopdar_ext_dismissed_ver";
+const PANEL_LANG_KEY = "kopdar_panel_lang";
+const KEEPALIVE_ALARM = "kopdar-bridge-keepalive";
 const DNR_RULE_IDS = [101, 102, 103];
 
 let currentLang = (chrome.i18n?.getUILanguage?.() || navigator.language || "")
@@ -63,14 +63,14 @@ const pendingNoteRpc = new Map();
 function callNoteRpc(payload, timeoutMs = 12000) {
   if (connectionStatus !== "connected") {
     return Promise.reject(
-      new Error(trBg("尚未连接到本地叠号桌面端", "Not connected to Diehao Desktop"))
+      new Error(trBg("尚未连接到本地Kopdar桌面端", "Not connected to Kopdar Desktop"))
     );
   }
   const requestId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingNoteRpc.delete(requestId);
-      reject(new Error(trBg("请求叠号笔记本超时", "Notebook request timed out")));
+      reject(new Error(trBg("请求Kopdar笔记本超时", "Notebook request timed out")));
     }, timeoutMs);
     pendingNoteRpc.set(requestId, { resolve, reject, timer });
     if (!sendWs({ ...payload, requestId })) {
@@ -442,7 +442,7 @@ async function connectWs(force = false) {
     for (const entry of pendingNoteRpc.values()) {
       clearTimeout(entry.timer);
       entry.reject(
-        new Error(trBg("与叠号桌面端的连接已断开", "Disconnected from Diehao Desktop"))
+        new Error(trBg("与Kopdar桌面端的连接已断开", "Disconnected from Kopdar Desktop"))
       );
     }
     pendingNoteRpc.clear();
@@ -459,7 +459,7 @@ async function connectWs(force = false) {
         pendingUserPrompt: null,
         error:
           ev?.reason ||
-          trBg("与叠号桌面端的连接已断开", "Disconnected from Diehao Desktop"),
+          trBg("与Kopdar桌面端的连接已断开", "Disconnected from Kopdar Desktop"),
       };
     }
     void cleanupAutomationSession();
@@ -472,7 +472,7 @@ async function connectWs(force = false) {
   socket.addEventListener("error", () => {
     if (ws !== socket) return;
     if (connectionStatus === "connecting") {
-      lastError = trBg("无法连接到本地叠号桌面端", "Unable to connect to Diehao Desktop");
+      lastError = trBg("无法连接到本地Kopdar桌面端", "Unable to connect to Kopdar Desktop");
     }
   });
 }
@@ -567,7 +567,7 @@ async function syncTabOverlay(tabId, stateOpts) {
     });
     await chrome.scripting.executeScript({
       target: { tabId },
-      func: (opts) => window.__diehaoOverlay?.show(opts),
+      func: (opts) => window.__kopdarOverlay?.show(opts),
       args: [{ ...stateOpts, lang: stateOpts?.lang || currentLang }],
     });
   } catch {}
@@ -578,7 +578,7 @@ async function hideTabOverlay(tabId) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
-      func: () => window.__diehaoOverlay?.hide(),
+      func: () => window.__kopdarOverlay?.hide(),
     });
   } catch {}
 }
@@ -590,7 +590,7 @@ async function cleanupAutomationSession() {
   takeoverPaused = false;
   activeEngine = "";
   await Promise.allSettled([
-    self.DiehaoCdpEngine ? self.DiehaoCdpEngine.detachAll() : Promise.resolve(),
+    self.KopdarCdpEngine ? self.KopdarCdpEngine.detachAll() : Promise.resolve(),
     syncManagedTabNetworkGuard(),
     ...ids.map((id) => hideTabOverlay(id)),
   ]);
@@ -603,8 +603,8 @@ function currentOverlayLabel(actionDetail) {
   const who = acc ? acc.alias : "AI";
   const engineTag = activeEngine === "cdp" ? "CDP" : "DOM";
   return actionDetail
-    ? trBg(`叠号 (${engineTag}) · ${who}：${actionDetail}`, `Diehao (${engineTag}) · ${who}: ${actionDetail}`)
-    : trBg(`叠号 (${engineTag}) · ${who} 正在操控页面…`, `Diehao (${engineTag}) · ${who} controlling page…`);
+    ? trBg(`Kopdar (${engineTag}) · ${who}：${actionDetail}`, `Kopdar (${engineTag}) · ${who}: ${actionDetail}`)
+    : trBg(`Kopdar (${engineTag}) · ${who} 正在操控页面…`, `Kopdar (${engineTag}) · ${who} controlling page…`);
 }
 
 chrome.webNavigation?.onCommitted?.addListener((details) => {
@@ -639,7 +639,7 @@ async function collectDomSnapshot(tab, opts = {}) {
 
   const execRes = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: (options) => window.__diehaoBridge?.collectSnapshot(options),
+    func: (options) => window.__kopdarBridge?.collectSnapshot(options),
     args: [{ maxTextChars: opts.maxTextChars || 6000, maxElements: opts.maxElements || 80 }],
   });
 
@@ -654,7 +654,7 @@ async function collectDomSnapshot(tab, opts = {}) {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => window.__diehaoBridge?.setRedaction?.(true),
+        func: () => window.__kopdarBridge?.setRedaction?.(true),
       });
       await delay(40);
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
@@ -674,7 +674,7 @@ async function collectDomSnapshot(tab, opts = {}) {
       await chrome.scripting
         .executeScript({
           target: { tabId: tab.id },
-          func: () => window.__diehaoBridge?.setRedaction?.(false),
+          func: () => window.__kopdarBridge?.setRedaction?.(false),
         })
         .catch(() => {});
     }
@@ -704,9 +704,9 @@ async function collectTabSnapshot(tabId, opts = {}) {
 
   const preferCdp = Boolean(opts.preferCdp) && !takeoverPaused;
   let snapshot = null;
-  if (preferCdp && self.DiehaoCdpEngine) {
+  if (preferCdp && self.KopdarCdpEngine) {
     try {
-      snapshot = await self.DiehaoCdpEngine.collectSnapshotCdp(tab.id, opts);
+      snapshot = await self.KopdarCdpEngine.collectSnapshotCdp(tab.id, opts);
     } catch {
       snapshot = null;
     }
@@ -858,11 +858,11 @@ async function executeBrowserAction(tabId, action, opts = {}) {
   const usesElementId = Boolean(action?.elementId || action?.element_id);
   const cdpActive =
     preferCdp &&
-    self.DiehaoCdpEngine &&
-    (activeEngine === "cdp" || self.DiehaoCdpEngine.isAttached(tab.id));
+    self.KopdarCdpEngine &&
+    (activeEngine === "cdp" || self.KopdarCdpEngine.isAttached(tab.id));
   if (cdpActive) {
     try {
-      actRes = await self.DiehaoCdpEngine.performActionCdp(tab.id, action);
+      actRes = await self.KopdarCdpEngine.performActionCdp(tab.id, action);
     } catch (err) {
       actRes = usesElementId ? { ok: false, error: String(err?.message || err) } : null;
     }
@@ -875,7 +875,7 @@ async function executeBrowserAction(tabId, action, opts = {}) {
     });
     const resList = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: (act) => window.__diehaoBridge?.performAction(act),
+      func: (act) => window.__kopdarBridge?.performAction(act),
       args: [action],
     });
     actRes = resList?.[0]?.result || { ok: false, error: trBg("页面脚本未返回结果", "Page script returned no result") };
@@ -909,8 +909,8 @@ async function triggerUserTakeover() {
   if (activeTask.status !== "running" && activeTask.status !== "waiting_approval") return;
 
   takeoverPaused = true;
-  if (typeof activeAgentTabId === "number" && self.DiehaoCdpEngine) {
-    await self.DiehaoCdpEngine.detach(activeAgentTabId);
+  if (typeof activeAgentTabId === "number" && self.KopdarCdpEngine) {
+    await self.KopdarCdpEngine.detach(activeAgentTabId);
   }
   activeTask = {
     ...activeTask,
@@ -1142,8 +1142,8 @@ async function handleServerMessage(msg) {
   if (type === "user_intervention_required") {
     if (activeTask && activeTask.taskId === msg.taskId) {
       takeoverPaused = true;
-      if (typeof activeAgentTabId === "number" && self.DiehaoCdpEngine) {
-        await self.DiehaoCdpEngine.detach(activeAgentTabId);
+      if (typeof activeAgentTabId === "number" && self.KopdarCdpEngine) {
+        await self.KopdarCdpEngine.detach(activeAgentTabId);
       }
       activeTask = {
         ...activeTask,
@@ -1277,7 +1277,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (connectionStatus !== "connected") {
       sendResponse({
         ok: false,
-        error: trBg("尚未连接到本地叠号桌面端", "Not connected to Diehao Desktop"),
+        error: trBg("尚未连接到本地Kopdar桌面端", "Not connected to Kopdar Desktop"),
       });
       return false;
     }
@@ -1596,7 +1596,7 @@ async function readGoogleCookiesForTab(tab) {
       }
     }
   } else {
-    throw new Error("扩展缺少 cookies 权限，请在 chrome://extensions 中重新加载「叠号浏览器伴侣」");
+    throw new Error("扩展缺少 cookies 权限，请在 chrome://extensions 中重新加载「Kopdar浏览器伴侣」");
   }
 
   const dedup = new Map();

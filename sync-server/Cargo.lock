@@ -203,28 +203,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
-name = "diehao-sync-server"
-version = "0.6.1"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "futures-util",
- "hmac",
- "pbkdf2",
- "rand 0.8.8",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-tungstenite 0.26.2",
- "tower",
- "tower-http 0.5.2",
- "uuid",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -641,6 +619,28 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "kopdar-sync-server"
+version = "0.6.1"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "hmac",
+ "pbkdf2",
+ "rand 0.8.8",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite 0.26.2",
+ "tower",
+ "tower-http 0.5.2",
+ "uuid",
 ]
 
 [[package]]

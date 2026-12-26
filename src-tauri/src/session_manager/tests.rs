@@ -434,6 +434,9 @@
           task: None,
         },
       ],
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     };
 
     let initial = AccountsStoreFile {
@@ -713,6 +716,9 @@
         task_cards: Vec::new(),
         relay_templates: Vec::new(),
         automation: Default::default(),
+        active_topic_id: None,
+        active_topic_title: None,
+        archived_topics: Vec::new(),
       });
     }
 
@@ -876,6 +882,9 @@
       task_cards: Vec::new(),
       relay_templates: Vec::new(),
       automation: Default::default(),
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     });
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
 
@@ -1008,6 +1017,9 @@
       task_cards: Vec::new(),
       relay_templates: Vec::new(),
       automation: Default::default(),
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     });
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
 
@@ -1142,6 +1154,9 @@
         task_cards: Vec::new(),
         relay_templates: Vec::new(),
         automation: Default::default(),
+        active_topic_id: None,
+        active_topic_title: None,
+        archived_topics: Vec::new(),
       }],
       external_agents: Vec::new(),
       cue_direct_chats: Vec::new(),
@@ -1632,6 +1647,9 @@
       task_cards: Vec::new(),
       relay_templates: Vec::new(),
       automation: Default::default(),
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     });
 
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
@@ -1740,6 +1758,9 @@
       task_cards: Vec::new(),
       relay_templates: Vec::new(),
       automation: Default::default(),
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     });
 
     // 撤销 append 恢复原文
@@ -1847,6 +1868,11 @@
 
     for (summary, hint, sec) in [
       ("Delete this file permanently", None, false),
+      ("Hapus berkas laporan.xlsx?", None, false),
+      ("Muse akan menghapus 3 email", None, false),
+      ("Lanjutkan pembayaran Rp50.000?", None, false),
+      ("Keluar dari akun ini?", None, false),
+      ("このファイルを削除しますか？", None, false),
       ("Proceed with payment checkout", None, false),
       ("Enter account password to continue", None, false),
       ("Fill saved card", Some("card_fill"), false),
@@ -2168,6 +2194,9 @@
           task: None,
         },
       ],
+      active_topic_id: None,
+      active_topic_title: None,
+      archived_topics: Vec::new(),
     };
 
     let initial = AccountsStoreFile {
@@ -2504,3 +2533,83 @@
     assert_eq!(preview.chars().count(), 1500);
     let _ = std::fs::remove_dir_all(&tmp);
   }
+
+  #[tokio::test]
+  async fn topik_grup_tersimpan_dan_bisa_dibuka_lagi() {
+    let folder = std::env::temp_dir().join(format!("kopdar-topik-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let akun = AccountKey { provider_id: ProviderId::muse(), uuid: "00000000-0000-4000-8000-0000000000a1".into() };
+    let pesan = |id: &str, teks: &str| GroupChatMessage {
+      id: id.into(), role: "user".into(), sender: None, sender_name: "".into(), content: teks.into(),
+      created_at_ms: 1, status: GroupReplyStatus::Done, targets: vec![], error: None, stage_label: None,
+      hop_depth: 0, auto_routed_channel: None, media: vec![], pending_approval: None, remote_id: None,
+      note_actions: vec![], reply_to_id: None, task: None,
+    };
+    {
+      let mgr = SessionManager::new(folder.clone());
+      {
+        let mut l = mgr.inner.lock().await;
+        l.store.accounts.push(make_test_account(ProviderId::muse(), &akun.uuid, "A"));
+      }
+      let id = "g-topik".to_string();
+      {
+        let mut l = mgr.inner.lock().await;
+        let grup = serde_json::json!({ "id": id, "name": "Uji", "members": [{ "providerId": "muse", "uuid": akun.uuid }] });
+        l.store.group_chats.push(serde_json::from_value(grup).unwrap());
+        l.persist().unwrap();
+      }
+      // 300 pesan supaya sebagian sudah keluar dari jendela memori.
+      {
+        let mut l = mgr.inner.lock().await;
+        for i in 0..300 {
+          l.store.group_chats[0].messages.push(pesan(&format!("m{i}"), &format!("pesan {i}")));
+        }
+        l.persist().unwrap();
+        assert!(l.store.group_chats[0].messages.len() < 300);
+      }
+      let s = mgr.start_group_new_topic(id.clone(), true).await.unwrap();
+      assert!(s.group_chats[0].messages.is_empty());
+      assert_eq!(s.group_chats[0].archived_topics.len(), 1);
+      {
+        let mut l = mgr.inner.lock().await;
+        l.store.group_chats[0].messages.push(pesan("b1", "topik kedua"));
+        l.persist().unwrap();
+      }
+      let s = mgr.switch_group_topic(id.clone(), "utama".into()).await.unwrap();
+      assert_eq!(s.group_chats[0].messages.last().unwrap().id, "m299");
+      assert_eq!(s.group_chats[0].archived_topics[0].title, "topik kedua");
+      // Riwayat lama yang tidak ada di memori tetap bisa dimuat.
+      let awal = s.history_starts[&format!("group:{id}")];
+      let lama = mgr.load_chat_history(format!("group:{id}"), awal).await.unwrap();
+      assert_eq!(lama.last().unwrap().id, format!("m{}", awal - 1));
+    }
+    let mgr = SessionManager::new(folder.clone());
+    let s = mgr.get_snapshot().await;
+    assert_eq!(s.group_chats[0].messages.last().unwrap().id, "m299");
+    assert_eq!(s.group_chats[0].archived_topics[0].messages[0].content, "topik kedua");
+    let topik = s.group_chats[0].archived_topics[0].id.clone();
+    let gid = s.group_chats[0].id.clone();
+    let s = mgr.switch_group_topic(gid.clone(), topik).await.unwrap();
+    assert_eq!(s.group_chats[0].messages[0].id, "b1");
+    let s = mgr.delete_group_topic(gid, "utama".into()).await.unwrap();
+    assert!(s.group_chats[0].archived_topics.is_empty() && s.history_starts.is_empty());
+    let _ = std::fs::remove_dir_all(&folder);
+  }
+
+  #[test]
+  fn cadangan_grup_tidak_mencampur_topik() {
+    let pesan = |id: &str| GroupChatMessage {
+      id: id.into(), role: "user".into(), sender: None, sender_name: "".into(), content: id.into(),
+      created_at_ms: 1, status: GroupReplyStatus::Done, targets: vec![], error: None, stage_label: None,
+      hop_depth: 0, auto_routed_channel: None, media: vec![], pending_approval: None, remote_id: None,
+      note_actions: vec![], reply_to_id: None, task: None,
+    };
+    let mut g: GroupChatRecord = serde_json::from_value(serde_json::json!({ "id": "g", "name": "G", "activeTopicId": "t2" })).unwrap();
+    g.messages.push(pesan("baru"));
+    SessionManager::merge_group_topics(&mut g, None, None, vec![pesan("lama")], vec![]);
+    assert_eq!(g.messages.len(), 1);
+    assert_eq!((g.archived_topics[0].id.as_str(), g.archived_topics[0].messages.len()), ("utama", 1));
+    SessionManager::merge_group_topics(&mut g, Some("t2".into()), None, vec![pesan("baru"), pesan("lagi")], vec![]);
+    assert_eq!((g.messages.len(), g.archived_topics.len()), (2, 1));
+  }
+

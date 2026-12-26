@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-cari"
+description = "Enables the kopdar_cari command without any pre-configured scope."
+commands.allow = ["kopdar_cari"]
+
+[[permission]]
+identifier = "deny-kopdar-cari"
+description = "Denies the kopdar_cari command without any pre-configured scope."
+commands.deny = ["kopdar_cari"]
