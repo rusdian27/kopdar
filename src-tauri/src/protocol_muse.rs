@@ -3512,6 +3512,36 @@ async fn fetch_muse_http_media_data_url(
   .await
 }
 
+fn punya_ekstensi_html(nama: &str) -> bool {
+  let low = nama.split(['?', '#']).next().unwrap_or("").trim().to_ascii_lowercase();
+  [".html", ".htm", ".xhtml", ".mhtml"].iter().any(|e| low.ends_with(e))
+}
+
+fn mime_halaman(mime: Option<&str>) -> bool {
+  mime.is_some_and(|m| {
+    let low = m.trim().to_ascii_lowercase();
+    low.starts_with("text/html") || low.starts_with("application/xhtml")
+  })
+}
+
+/// Muse menyimpan halaman yang dibacanya saat mencari informasi, dengan judul halaman sebagai nama.
+/// Itu sumber kerja, bukan hasil untuk pengguna. Berkas HTML yang disebut di balasan tetap dikirim.
+fn halaman_sumber(alamat: &str, mime: Option<&str>, nama: Option<&str>, balasan: &str) -> bool {
+  let bersih = alamat.split(['?', '#']).next().unwrap_or(alamat).trim_end_matches('/');
+  let ujung = bersih.rsplit('/').next().unwrap_or("");
+  if !ujung.is_empty() && balasan.contains(ujung) {
+    return false;
+  }
+  let http = alamat.starts_with("http://") || alamat.starts_with("https://");
+  let low = alamat.to_ascii_lowercase();
+  let unduhan = low.contains("/download") || low.contains("download=1") || low.contains("media_grant=");
+  /* tautan web biasa: tanpa jenis berkas dan tanpa ekstensi */
+  let tautan = http && !unduhan && mime.is_none() && infer_mime_from_ext(bersih).is_none()
+    && !nama.is_some_and(|n| infer_mime_from_ext(n).is_some());
+  let html = mime_halaman(mime) || punya_ekstensi_html(alamat);
+  tautan || (html && !nama.is_some_and(punya_ekstensi_html))
+}
+
 async fn resolve_muse_media_candidates(
   conn: &mut MuseNoiseConn,
   proxy_url: Option<&url::Url>,
@@ -3519,10 +3549,21 @@ async fn resolve_muse_media_candidates(
   candidates: Vec<MuseMediaCandidate>,
   state: &mut MuseStreamState,
 ) {
-  for cand in candidates {
-    if state.media.len() >= 12 || !state.seen_media_keys.insert(cand.dedup_key.clone()) {
+  for mut cand in candidates {
+    if state.media.len() >= 12 || state.seen_media_keys.contains(&cand.dedup_key) {
       continue;
     }
+    let alamat = match &cand.source {
+      MuseMediaSource::DaemonPath(p) => Some(p.clone()),
+      MuseMediaSource::HttpUrl(u) => Some(u.clone()),
+      MuseMediaSource::DataUrl(_) => None,
+    };
+    if let Some(alamat) = alamat.as_deref().filter(|_| cand.kind == "file") {
+      if halaman_sumber(alamat, cand.mime_type.as_deref(), cand.name.as_deref(), &state.reply_text) {
+        continue;
+      }
+    }
+    state.seen_media_keys.insert(cand.dedup_key.clone());
     match cand.source {
       MuseMediaSource::DataUrl(data_url) => {
         if !state.media.iter().any(|existing| existing.url == data_url) {
@@ -3560,6 +3601,13 @@ async fn resolve_muse_media_candidates(
           } else {
             refined_kind
           };
+          if final_kind == "file" && (mime_halaman(Some(&mime)) || punya_ekstensi_html(&path)) {
+            if halaman_sumber(&path, Some(&mime), cand.name.as_deref(), &state.reply_text) {
+              continue;
+            }
+            /* nama berkas selalu berekstensi supaya bisa dibedakan dari judul halaman */
+            cand.name = cand.name.map(|n| if punya_ekstensi_html(&n) { n } else { format!("{n}.html") });
+          }
           let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
           let data_url = format!("data:{mime};base64,{b64}");
           if !state.media.iter().any(|existing| existing.url == data_url) {
@@ -6409,6 +6457,23 @@ mod tests {
       "payload": { "id": "id-456" }
     });
     assert!(muse_user_matches(&entry_id, "id-456"));
+  }
+
+  #[test]
+  fn halaman_web_bacaan_bukan_berkas_hasil() {
+    let html = Some("text/html; charset=utf-8");
+    let judul = Some("飯能市保健センター／飯能市-Hanno City-");
+    assert!(halaman_sumber("workspace/cache/ab12.html", html, judul, "Berikut tempatnya, tuan."));
+    assert!(halaman_sumber("workspace/cache/ab12", html, judul, ""));
+    assert!(halaman_sumber("workspace/cache/ab12.html", None, None, ""));
+    assert!(halaman_sumber("https://www.city.hanno.lg.jp/soshiki", None, judul, ""));
+    // hasil yang memang dikirim
+    assert!(!halaman_sumber("workspace/laporan.html", html, Some("laporan.html"), ""));
+    assert!(!halaman_sumber("workspace/laporan.html", html, Some("Laporan"), "Ini [Laporan](workspace/laporan.html)"));
+    assert!(!halaman_sumber("workspace/data.xlsx", None, Some("Data harga"), ""));
+    assert!(!halaman_sumber("workspace/naskah.pdf", Some("application/pdf"), Some("Naskah"), ""));
+    assert!(!halaman_sumber("https://muse.ai/download/x", None, Some("Hasil"), ""));
+    assert!(!halaman_sumber("https://contoh.id/a.pdf", None, None, ""));
   }
 
   #[test]

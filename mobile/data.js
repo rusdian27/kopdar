@@ -41,7 +41,9 @@ const BERJALAN = new Set(['queued', 'sending', 'streaming']);
 export const bersih = s => (s || '').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\n{3,}/g, '\n\n').trim();
 const jenis = f => f.kind === 'image' ? 'img' : f.kind === 'video' ? 'vid' : 'doc';
 const namaBerkas = f => f.name?.trim() || (f.kind === 'image' ? 'Gambar' : f.kind === 'video' ? 'Video' : 'Berkas');
-export const mediaUI = l => (l || []).map(f => ({ k: jenis(f), n: namaBerkas(f), s: ukuran(f.sizeBytes), c: f.localPath || '', u: f.url || '', mime: f.mimeType || '' }));
+/* halaman web yang dibaca Muse, tersimpan oleh versi lama dengan judul halaman sebagai nama */
+const halamanWeb = f => !/^(image|video|audio)$/.test(f.kind) && /^(text\/html|application\/xhtml)/i.test(f.mimeType || '') && !/\.x?html?$/i.test(f.name || '');
+export const mediaUI = l => (l || []).filter(f => !halamanWeb(f)).map(f => ({ k: jenis(f), n: namaBerkas(f), s: ukuran(f.sizeBytes), c: f.localPath || '', u: f.url || '', mime: f.mimeType || '' }));
 /* label tombol izin mengikuti keputusan yang dikirim, bukan teks bawaan layanan */
 const LABEL_IZIN = { allow: 'Izinkan', approve: 'Izinkan', allow_once: 'Izinkan sekali', allow_session: 'Izinkan untuk tugas ini', allow_always: 'Selalu izinkan', allow_always_scoped: 'Selalu izinkan', deny: 'Tolak', reject: 'Tolak', deny_always: 'Selalu tolak', continue: 'Lanjutkan' };
 const labelIzin = x => LABEL_IZIN[x.decision?.trim().toLowerCase()] || teks(x.label, x.destructive ? 'Tolak' : 'Izinkan');
@@ -51,7 +53,7 @@ export function pesanUI(m, oto) {
   if (jalan && !x && !m.media?.length) o.ty = true; else if (jalan) o.st = true;
   if (!saya && (jalan || m.status === 'waiting_approval') && m.stageLabel) o.sl = teks(m.stageLabel, '');
   if (m.status === 'error' || m.status === 'needs_auth') o.er = teks(m.error, 'Balasan gagal diterima.') || 'Balasan gagal diterima.';
-  if (m.media?.length) o.m = mediaUI(m.media);
+  if (m.media?.length) { const l = mediaUI(m.media); if (l.length) o.m = l; }
   if (m.pendingApproval) { const p = m.pendingApproval; o.ap = { t: 'Muse meminta izin', p: teks(p.summary, 'Tindakan ini memerlukan persetujuan Anda.'), o: p.options.map(x => ({ ...x, label: labelIzin(x) })), i: p.inputMode || '', ph: p.inputPlaceholder ? teks(p.inputPlaceholder, '') : '' }; }
   if (m.noteActions?.length) o.ca = m.noteActions.filter(a => a.kind !== 'read' || a.status === 'error').map(a => ({ id: a.id, k: a.kind, s: a.status, n: a.title }));
   if (oto?.has(m.id)) o.oto = oto.get(m.id);
