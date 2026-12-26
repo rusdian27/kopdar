@@ -89,10 +89,19 @@ def mulai():
     print("teks:", js("document.body.innerText.slice(0,200)"))
 
 
+def tunggu_internet():
+    for _ in range(30):
+        if "1 received" in sh("ping -c 1 -W 2 muse.ai"):
+            return
+        time.sleep(2)
+    print("internet emulator tidak siap")
+
+
 def muse():
+    tunggu_internet()
     klik("[data-a=plus]"); foto("02-tambah")
     klik("[data-a=tambah]"); foto("03-tambah-akun")
-    klik("[data-a=webbuka]", 1.5); foto("04-membuka")
+    klik("[data-a=webbuka]", .4); foto("04-membuka")
     time.sleep(22); foto("05-muse-terang")
     js("(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['uji']));a.download='laporan-uji.txt';document.body.append(a);a.click()})()", "muse|meta")
     time.sleep(3); foto("06-unduhan")
@@ -101,7 +110,7 @@ def muse():
 def putus():
     sh("svc wifi disable"); sh("svc data disable"); time.sleep(4)
     ketuk("Muat ulang"); time.sleep(6); foto("07-putus")
-    sh("svc wifi enable"); sh("svc data enable"); time.sleep(12)
+    sh("svc wifi enable"); sh("svc data enable"); tunggu_internet()
     ketuk("Coba lagi"); time.sleep(12); foto("08-pulih")
 
 

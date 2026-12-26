@@ -1814,7 +1814,11 @@ class AccountWebActivity : AppCompatActivity() {
         }
         val wv = mainWebView ?: return
         bilah.alamat(wv.url ?: spec.entryUrl, namaAkun(title.substringAfter(" · ", spec.alias)))
-        if (!jaringanGagal) keadaan.sembunyi()
+        if (!jaringanGagal) {
+            keadaan.sembunyi()
+            /* halaman yang diambil dari cache tidak mengirim kabar proses lagi */
+            if (wv.progress >= 100) bilah.proses(100)
+        }
         wv.visibility = View.VISIBLE
         wv.isFocusable = true
         wv.isFocusableInTouchMode = true
