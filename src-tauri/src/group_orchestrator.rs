@@ -107,10 +107,10 @@ pub fn build_commander_system_instruction(
   let example_lines = if workers.len() >= 2 {
     let second_tag = worker_tag(&workers[1]);
     format!(
-      "@{first_tag}: 给 {first_tag} 的具体分工内容与产出要求\n@{second_tag}: 给 {second_tag} 的具体分工内容与产出要求"
+      "@{first_tag}: tugas dan hasil yang diharapkan dari {first_tag}\n@{second_tag}: tugas dan hasil yang diharapkan dari {second_tag}"
     )
   } else {
-    format!("@{first_tag}: 给 {first_tag} 的具体分工内容与产出要求")
+    format!("@{first_tag}: tugas dan hasil yang diharapkan dari {first_tag}")
   };
 
   let roster = workers
@@ -118,7 +118,7 @@ pub fn build_commander_system_instruction(
     .map(|w| {
       let tag = worker_tag(w);
       match w.role.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => format!("- @{tag}（分工：{r}）"),
+        Some(r) => format!("- @{tag} (peran: {r})"),
         None => format!("- @{tag}"),
       }
     })
@@ -126,7 +126,7 @@ pub fn build_commander_system_instruction(
     .join("\n");
 
   format!(
-    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
+    "Anda memimpin kerja sama ini (ronde {round} dari {max_rounds}). Bagi tujuan berikut menjadi beberapa tugas yang dapat dikerjakan bersamaan oleh anggota.\n\nTujuan:\n{goal_trim}\n\nAnggota:\n{roster}\n\nAturan:\n1. Pada tahap ini cukup bagi tugasnya. Jangan mengerjakan hasil akhirnya sendiri.\n2. Tulis satu baris untuk setiap anggota yang diberi tugas, dengan format berikut. Salin nama setelah @ persis seperti contoh:\n{example_lines}\n3. Jika pesan hanya sapaan tanpa tugas, balas singkat saja."
   )
 }
 
@@ -144,7 +144,7 @@ pub fn build_worker_task_instruction(
     )
   } else {
     format!(
-      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请专注完成你的子任务并给出清晰、完整的结果。"
+      "Tujuan keseluruhan:\n{goal_clip}\n\nTugas Anda:\n{task_clip}\n\nKerjakan tugas Anda dan beri hasil yang jelas dan lengkap."
     )
   }
 }
@@ -164,9 +164,9 @@ pub fn build_commander_synthesis_instruction(
     } else {
       let clean_label = label.trim().trim_start_matches('@');
       if clean_label.is_empty() {
-        format!("### 协作者 @{slot} 产出")
+        format!("### Hasil @{slot}")
       } else {
-        format!("### @{clean_label} 产出")
+        format!("### Hasil @{clean_label}")
       }
     };
     match res {
@@ -175,7 +175,7 @@ pub fn build_commander_synthesis_instruction(
         parts.push(format!("{header}\n{body}"));
       }
       Err(err) => {
-        parts.push(format!("{header}\n[执行失败: {err}]"));
+        parts.push(format!("{header}\n[Gagal: {err}]"));
       }
     }
   }
@@ -196,18 +196,18 @@ pub fn build_commander_synthesis_instruction(
     .first()
     .map(|(_, lbl, _)| lbl.trim().trim_start_matches('@'))
     .filter(|s| !s.is_empty())
-    .unwrap_or("成员名");
+    .unwrap_or("nama anggota");
   let round_hint = if round < max_rounds {
     format!(
-      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请直接整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行失败或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派。"
+      "Ini pemeriksaan hasil ronde {round} dari {max_rounds}. Jika hasilnya sudah cukup, susun jawaban akhir yang lengkap tanpa baris `@{first_example}:`. Jika ada anggota yang gagal atau informasi penting masih kurang, beri tugas tambahan dengan format `@{first_example}: tugas tambahan`."
     )
   } else {
     format!(
-      "已达本轮协作上限（第 {round}/{max_rounds} 轮），请直接综合以上成员产出，向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
+      "Batas kerja sama sudah tercapai (ronde {round} dari {max_rounds}). Susun jawaban akhir yang lengkap dari semua hasil di atas, tanpa baris `@{first_example}:`."
     )
   };
   format!(
-    "用户目标：\n{goal_clip}\n\n各协作者回传结果：\n{joined}\n\n{round_hint}"
+    "Tujuan:\n{goal_clip}\n\nHasil dari anggota:\n{joined}\n\n{round_hint}"
   )
 }
 

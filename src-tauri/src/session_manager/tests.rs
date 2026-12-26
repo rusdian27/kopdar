@@ -471,12 +471,12 @@
       )
       .await
       .unwrap();
-    assert!(p1.contains("请侧重从「审查并发与边界条件」视角回答。"));
-    assert!(p1.contains("参考背景：\n核心约束：低内存，禁止写注释"));
-    assert!(p1.contains("回答要求：\n- 《简洁输出》：只输出结论与风险"));
+    assert!(p1.contains("Jawab dari sudut pandang 审查并发与边界条件."));
+    assert!(p1.contains("Latar belakang:\n核心约束：低内存，禁止写注释"));
+    assert!(p1.contains("Ketentuan jawaban:\n- 简洁输出: 只输出结论与风险"));
     assert!(!p1.contains("不应注入此条技能"));
-    assert!(!p1.contains("[上文纪要]"));
-    assert!(p1.contains("问题：\n请评审"));
+    assert!(!p1.contains("[Ringkasan percakapan]"));
+    assert!(p1.contains("Pertanyaan:\n请评审"));
     assert!(!p1.contains("@架构师-小明"));
     assert!(!p1.contains("协同"));
     assert!(!p1.contains("分工"));
@@ -516,7 +516,7 @@
       .build_turn_prompt_for_member(&group_id, &k2, 22, "msg-a-2", "msg-u-1", "重连后继续", None, 0)
       .await
       .unwrap();
-    assert!(p3.contains("参考背景：\n核心约束：低内存，禁止写注释"));
+    assert!(p3.contains("Latar belakang:\n核心约束：低内存，禁止写注释"));
 
     let new_skill = vec![GroupSharedSkill {
       id: "sk1".to_string(),
@@ -545,7 +545,7 @@
       .build_turn_prompt_for_member(&group_id, &k2, 11, "msg-a-2", "msg-u-1", "检查新上下文", None, 0)
       .await
       .unwrap();
-    assert!(p4.contains("参考背景：\n新上下文：已通过压力测试"));
+    assert!(p4.contains("Latar belakang:\n新上下文：已通过压力测试"));
 
     {
       let mut locked = mgr.inner.lock().await;
@@ -564,8 +564,8 @@
       )
       .await
       .unwrap();
-    assert!(p5.contains("[阶段要求]\n请做交叉评审"));
-    assert!(p5.contains("[背景资料]\n新上下文：已通过压力测试"));
+    assert!(p5.contains("[Tugas tahap ini]\n请做交叉评审"));
+    assert!(p5.contains("[Latar belakang]\n新上下文：已通过压力测试"));
     assert!(p5.contains("- 资深架构-大明: 建议保持上限 2 并发以控制内存"));
     assert!(p5.contains("- 离职成员-旧名: 历史保留正文内容"));
 
@@ -726,8 +726,8 @@
       .build_turn_prompt_for_member("g-hybrid-1", &api_key, 0, "m1", "u1", "开始评审", None, 0)
       .await
       .unwrap();
-    assert!(sys.contains("[背景资料]\n背景约束：低功耗"));
-    assert!(usr.contains("[接力标记说明]"));
+    assert!(sys.contains("[Latar belakang]\n背景约束：低功耗"));
+    assert!(usr.contains("[Cara meneruskan tugas]"));
     assert!(full.contains("ClaudeCLI"));
 
     let wf_snap = mgr
@@ -757,7 +757,7 @@
     );
     assert_eq!(
       sanitized,
-      "核心约束：低内存\n已有结论（议题：可以帮我做什么）\n- 观点1: 回复一\n- 观点2: 回复二\n- 备注: 保留"
+      "核心约束：低内存\nKesimpulan sebelumnya (topik: 可以帮我做什么)\n- Pendapat 1: 回复一\n- Pendapat 2: 回复二\n- 备注: 保留"
     );
     let mut muse_healthy = make_test_account(
       ProviderId::muse(),
@@ -2305,10 +2305,10 @@
       .build_turn_prompt_for_member(&group_id, &k_muse, 1, "a1-first", "u1-first", "首轮提问正文", None, 0)
       .await
       .unwrap();
-    assert!(p_first_round.contains("[多方讨论背景] 讨论主题：并行互看测试群"));
-    assert!(p_first_round.contains("同组其他参与方：alice、Hark1"));
+    assert!(p_first_round.contains("[Diskusi grup] Topik: 并行互看测试群"));
+    assert!(p_first_round.contains("Anggota lain: alice, Hark1"));
     assert!(!p_first_round.contains("@example.com"));
-    assert!(p_first_round.contains("问题：\n首轮提问正文"));
+    assert!(p_first_round.contains("Pertanyaan:\n首轮提问正文"));
 
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
@@ -2384,7 +2384,7 @@
       },
     ];
     let prompt = SessionManager::build_a2a_relay_prompt("ChatGPT", "配图已生成", &deliverables);
-    assert!(prompt.contains("[上一跳交付物]"));
+    assert!(prompt.contains("[Berkas hasil sebelumnya]"));
     assert!(prompt.contains("[image] 图片 1: /tmp/poster.png"));
     assert!(prompt.contains("[url] https://example.com/ref"));
   }
@@ -2613,3 +2613,79 @@
     assert_eq!((g.messages.len(), g.archived_topics.len()), (2, 1));
   }
 
+  fn tanpa_mandarin(nama: &str, teks: &str) {
+    assert!(
+      !teks.chars().any(|c| ('\u{3000}'..='\u{303f}').contains(&c) && c != '「' && c != '」'
+        || ('\u{4e00}'..='\u{9fff}').contains(&c)
+        || ('\u{ff00}'..='\u{ffef}').contains(&c)),
+      "{nama} masih memuat teks Mandarin: {teks}"
+    );
+  }
+
+  /// Semua teks yang dikirim ke Muse harus berbahasa Indonesia, dan chat pribadi dikirim apa adanya.
+  #[tokio::test]
+  async fn teks_untuk_muse_tanpa_mandarin() {
+    let dir = std::env::temp_dir().join(format!("kopdar-prompt-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let akun = |u: &str, n: &str| serde_json::json!({"providerId":"muse","uuid":u,"alias":n,"createdAtMs":1,"authState":"authenticated","lightweightChat":true});
+    let (a, b) = ("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222");
+    let anggota = |u: &str| serde_json::json!({"providerId":"muse","uuid":u});
+    let pesan = |id: &str, r: &str, s: serde_json::Value, x: &str, t: u64| serde_json::json!({"id":id,"role":r,"sender":s,"senderName":"","content":x,"createdAtMs":t,"status":"done","targets":[]});
+    let isi = serde_json::json!({
+      "version": 2, "accounts": [akun(a, "Staff"), akun(b, "Kreator")], "lastCommitted": null, "pendingCleanup": [],
+      "groupChats": [{"id":"g","name":"Video","members":[anggota(a),anggota(b)],"createdAtMs":1,"workflowMode":"parallel","maxRelayHops":5,
+        "crossMemberContext":true,"sharedContext":"Hanya tangan","sharedSkills":[{"id":"s","name":"Ringkas","content":"Singkat","enabled":true}],
+        "memberRoles":[{"member":anggota(a),"role":"editor","workNote":"Cek harga"}],
+        "messages":[pesan("u1","user",serde_json::Value::Null,"Buat caption",1),pesan("a1","assistant",anggota(b),"Draf caption",2),pesan("u2","user",serde_json::Value::Null,"Periksa",3),pesan("a2","assistant",anggota(a),"",4)]}],
+      "cueDirectChats": [{"providerId":"muse","accountUuid":a,"messages":[pesan("d1","user",serde_json::Value::Null,"hi",1),pesan("d2","assistant",anggota(a),"Halo, tuan.",2)],
+        "archivedTopics":[{"id":"t","title":"Lama","updatedAtMs":1,"messages":[]}]}],
+      "notes": [{"id":"n1","title":"Aturan","content":"Isi","createdAtMs":1,"updatedAtMs":1}], "settings": {"aiNoteAccessEnabled": true}
+    });
+    std::fs::write(dir.join("accounts.json"), isi.to_string()).unwrap();
+    let mgr = SessionManager::new(dir.clone());
+    let kunci = AccountKey { provider_id: ProviderId::muse(), uuid: a.to_string() };
+
+    {
+      let mut locked = mgr.inner.lock().await;
+      let muse = ProviderId::muse();
+      assert_eq!(locked.store.cue_direct_chats.len(), 1);
+      let chat = &mut locked.store.cue_direct_chats[0];
+      assert_eq!(SessionManager::muse_direct_context(&muse, chat, usize::MAX, "siapa kamu"), None);
+      chat.archived_topics[0].messages = vec![GroupChatMessage { created_at_ms: 99, ..chat.messages[0].clone() }];
+      let teks = SessionManager::muse_direct_context(&muse, chat, usize::MAX, "siapa kamu").unwrap();
+      tanpa_mandarin("chat pribadi", &teks);
+      assert!(teks.contains("Halo, tuan.") && teks.ends_with("siapa kamu"));
+      tanpa_mandarin("catatan", &crate::note_agent::build_note_index_prompt(&locked.store.notes));
+    }
+    tanpa_mandarin("isi catatan", &crate::note_agent::build_read_followup_prompt("", &[("n".into(), "T".into(), "x".repeat(9000))]));
+
+    for mode in [GroupWorkflowMode::Parallel, GroupWorkflowMode::A2aRelay, GroupWorkflowMode::Review, GroupWorkflowMode::Commander] {
+      for tahap in [None, Some("Kerjakan tahap ini")] {
+        mgr.inner.lock().await.store.group_chats[0].workflow_mode = mode;
+        let (_, _, teks, _, _) =
+          mgr.build_turn_prompt_for_member("g", &kunci, 0, "a2", "u2", "Periksa, Kreator", tahap, 0).await.unwrap();
+        assert!(teks.contains("Periksa") || tahap.is_some());
+        tanpa_mandarin(&format!("grup {mode:?}"), &teks);
+      }
+    }
+    let selesai = vec![("Kreator".to_string(), "isi ".repeat(6000))];
+    for tahap in ["方案初稿", "交叉评审", "综合定稿"] {
+      for daftar in [vec![], vec![("Kreator".to_string(), "isi".to_string())], selesai.clone()] {
+        let (x, y, _) = SessionManager::build_group_review_stage(&kunci, Some(tahap), &daftar);
+        tanpa_mandarin("tinjau", &x);
+        tanpa_mandarin("tinjau", &y.unwrap_or_default());
+      }
+    }
+    tanpa_mandarin("estafet", &SessionManager::build_a2a_relay_prompt("Kreator", "Draf", &[]));
+    use crate::group_orchestrator as o;
+    let pekerja = [("A", "Kreator", Some("penulis")), ("B", "Admin", None)].map(|(slot, n, r)| o::CommanderWorker {
+      key: kunci.clone(), slot: slot.into(), alias: n.into(), provider_short: "Muse".into(), display_tag: n.into(), role: r.map(Into::into),
+    });
+    let hasil = [("A".to_string(), "Kreator".to_string(), Ok("x".to_string())), ("B".to_string(), String::new(), Err("gagal".to_string()))];
+    tanpa_mandarin("pemimpin", &o::build_commander_system_instruction(1, 3, "Buat video", &pekerja, false));
+    tanpa_mandarin("tugas", &o::build_worker_task_instruction("S", "Buat video", "Tulis", false));
+    for ronde in [1, 3] {
+      tanpa_mandarin("rangkuman", &o::build_commander_synthesis_instruction(ronde, 3, "Buat video", &hasil, false));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+  }

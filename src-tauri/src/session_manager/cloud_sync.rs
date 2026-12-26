@@ -3269,12 +3269,12 @@ impl SessionManager {
               });
             let clean_content = content.trim().chars().take(20000).collect::<String>();
             let base_p = if clean_content.is_empty() && !attachments.is_empty() {
-              "请查看并处理我上传的附件。"
+              "Tolong baca dan tangani lampiran yang saya kirim."
             } else {
               clean_content.as_str()
             };
             let mut ctx_prompt =
-              Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages, base_p);
+              Self::muse_direct_context(&ProviderId::muse(), &locked.store.cue_direct_chats[pos], usize::MAX, base_p);
             if locked.store.settings.ai_note_access_enabled {
               let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
               let base_user = ctx_prompt.take().unwrap_or_else(|| base_p.to_string());

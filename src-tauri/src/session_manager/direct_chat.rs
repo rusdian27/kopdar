@@ -511,7 +511,7 @@ impl SessionManager {
       .into_iter()
       .rev()
       .map(|m| {
-        let speaker = if m.role == "user" { "用户" } else { "助手" };
+        let speaker = if m.role == "user" { "Saya" } else { "Anda" };
         let snippet = m.content.trim().chars().take(600).collect::<String>();
         format!("{}: {}", speaker, snippet)
       })
@@ -520,11 +520,36 @@ impl SessionManager {
       None
     } else {
       Some(format!(
-        "以下是同一会话中的近期上下文，请承接语境继续回复用户最新问题：\n{}\n\n用户最新问题：{}",
+        "Lanjutkan topik percakapan ini:\n{}\n\nPesan baru: {}",
         history.join("\n"),
         latest_user_content
       ))
     }
+  }
+
+  /// Muse menyimpan riwayat percakapannya sendiri, jadi pesan dikirim apa adanya. Konteks hanya
+  /// disertakan ketika topik lain dipakai lebih akhir, karena Muse sudah berpindah pembahasan.
+  pub(super) fn muse_direct_context(
+    provider_id: &ProviderId,
+    chat: &CueDirectChatRecord,
+    batas: usize,
+    latest_user_content: &str,
+  ) -> Option<String> {
+    let messages = &chat.messages[..batas.min(chat.messages.len())];
+    if provider_id.is_muse() {
+      let terakhir = messages.iter().map(|m| m.created_at_ms).max().unwrap_or(0);
+      let topik_lain = chat
+        .archived_topics
+        .iter()
+        .flat_map(|t| t.messages.iter())
+        .map(|m| m.created_at_ms)
+        .max()
+        .unwrap_or(0);
+      if topik_lain <= terakhir {
+        return None;
+      }
+    }
+    Self::build_muse_direct_prompt(messages, latest_user_content)
   }
 
   pub async fn refresh_lightweight_account_status(
@@ -1504,11 +1529,11 @@ impl SessionManager {
       let last_remote_event_id = locked.store.cue_direct_chats[pos].last_remote_event_id.clone();
       let mut ctx_prompt = if key.provider_id.is_muse() || key.provider_id.is_external() {
         let base_p = if content.is_empty() && !atts.is_empty() {
-          "请查看并处理我上传的附件。"
+          "Tolong baca dan tangani lampiran yang saya kirim."
         } else {
           content.as_str()
         };
-        Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages, base_p)
+        Self::muse_direct_context(&key.provider_id, &locked.store.cue_direct_chats[pos], usize::MAX, base_p)
           .or_else(|| {
             if content.is_empty() && !atts.is_empty() {
               Some(base_p.to_string())
@@ -1527,7 +1552,7 @@ impl SessionManager {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if content.is_empty() && !atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
           } else {
             content.clone()
           }
@@ -1540,7 +1565,7 @@ impl SessionManager {
           crate::desktop_tools::reset_chat_desktop_session(&chat_key);
           let base_user = ctx_prompt.take().unwrap_or_else(|| {
             if content.is_empty() && !atts.is_empty() {
-              "请查看并处理我上传的附件。".to_string()
+              "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
             } else {
               content.clone()
             }
@@ -1552,7 +1577,7 @@ impl SessionManager {
       if let Some(ref attach_note) = cached_attach_note {
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if content.is_empty() && !atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
           } else {
             content.clone()
           }
@@ -3283,11 +3308,11 @@ impl SessionManager {
       };
       let mut ctx_prompt = if key.provider_id.is_muse() || key.provider_id.is_external() {
         let base_p = if prompt.is_empty() && !retry_atts.is_empty() {
-          "请查看并处理我上传的附件。"
+          "Tolong baca dan tangani lampiran yang saya kirim."
         } else {
           prompt.as_str()
         };
-        Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages[..msg_idx], base_p)
+        Self::muse_direct_context(&key.provider_id, &locked.store.cue_direct_chats[pos], msg_idx, base_p)
           .or_else(|| {
             if prompt.is_empty() && !retry_atts.is_empty() {
               Some(base_p.to_string())
@@ -3306,7 +3331,7 @@ impl SessionManager {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if prompt.is_empty() && !retry_atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
           } else {
             prompt.clone()
           }
@@ -3319,7 +3344,7 @@ impl SessionManager {
           crate::desktop_tools::reset_chat_desktop_session(&chat_key);
           let base_user = ctx_prompt.take().unwrap_or_else(|| {
             if prompt.is_empty() && !retry_atts.is_empty() {
-              "请查看并处理我上传的附件。".to_string()
+              "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
             } else {
               prompt.clone()
             }
@@ -3331,7 +3356,7 @@ impl SessionManager {
       if let Some(ref attach_note) = retry_cached_attach_note {
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if prompt.is_empty() && !retry_atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
           } else {
             prompt.clone()
           }
