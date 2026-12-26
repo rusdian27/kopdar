@@ -142,7 +142,27 @@ def otomasi():
     sh("cmd statusbar collapse")
 
 
-for n, f in (("mulai", mulai), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi)):
+def pembaruan():
+    tunggu_internet()
+    sh(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+    js("location.hash='update'"); time.sleep(2)
+    isi = "document.querySelector('#view').innerText.replace(/\\n+/g,' | ').slice(0,260)"
+    if "tersedia" not in js(isi) and "siap" not in js(isi):
+        klik("[data-a=upcek]", 8)
+    print("PEMBARUAN cek:", js(isi)); foto("16-pembaruan")
+    klik("[data-a=upunduh]", 2)
+    for _ in range(60):
+        t = js(isi)
+        if "siap dipasang" in t or "gagal" in t:
+            break
+        time.sleep(3)
+    print("PEMBARUAN unduh:", js(isi)); foto("17-terunduh")
+    klik("[data-a=uppasang]"); klik("[data-a=uppasang2]", 8); foto("18-penginstal")
+    print("PEMBARUAN layar:", sh("dumpsys activity activities | grep -m1 -i topResumedActivity"))
+    sh("input keyevent 4"); time.sleep(2)
+
+
+for n, f in (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi)):
     langkah(n, f)
 print("== galat sistem")
 print(sh("logcat -d -b crash | tail -60"))

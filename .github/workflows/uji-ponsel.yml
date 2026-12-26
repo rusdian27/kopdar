@@ -38,13 +38,13 @@ jobs:
           workspaces: ./src-tauri -> target
       - run: npm ci
       - run: npm run tauri -- android init --ci --skip-targets-install
-      - name: Build APK emulator
+      - name: Build APK emulator # versi 0.9.0 supaya rilis terbaru di GitHub terbaca sebagai pembaruan
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_DEV_STRIP: "debuginfo"
         run: |
           sed -i -E 's/(compileSdk|targetSdk) *= *[0-9]+/\1 = 36/' src-tauri/gen/android/app/build.gradle.kts
-          npm run tauri -- android build --debug --apk --ci --target x86_64
+          npm run tauri -- android build --debug --apk --ci --target x86_64 --config '{"version":"0.9.0"}'
           cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)" kopdar-uji.apk
       - name: Siapkan emulator
         run: |

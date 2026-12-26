@@ -135,7 +135,9 @@ fn dari_rilis(kini: &str, r: Rilis) -> UpdateCheckResult {
 
 pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, String> {
   let kini = app.package_info().version.to_string();
-  let klien = reqwest::Client::builder()
+  // Klien reqwest bawaan berhenti mendadak di Android karena pemeriksa sertifikat sistemnya
+  // belum disiapkan. Pakai pembuat klien bersama yang membawa sertifikatnya sendiri.
+  let klien = crate::platform::new_reqwest_client_builder()
     .user_agent(format!("Kopdar/{kini}"))
     .timeout(std::time::Duration::from_secs(20))
     .build()
@@ -214,6 +216,20 @@ mod tests {
     Rilis {
       tag_name: tag.into(), body: None, published_at: None, html_url: String::new(),
       assets: vec![Berkas { name: nama.into(), size: 9, browser_download_url: url.into(), digest: Some("sha256:ab".into()) }],
+    }
+  }
+
+  /// Satu klien biasa saja cukup untuk membuat perintahnya menggantung di Android.
+  #[test]
+  fn tidak_ada_klien_jaringan_biasa() {
+    let nama = concat!("reqwest::Client::", "builder()");
+    let mut antre = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+    while let Some(p) = antre.pop() {
+      if p.is_dir() {
+        antre.extend(std::fs::read_dir(&p).unwrap().map(|x| x.unwrap().path()));
+      } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("platform.rs") {
+        assert!(!std::fs::read_to_string(&p).unwrap().contains(nama), "{p:?} memakai klien jaringan biasa");
+      }
     }
   }
 
