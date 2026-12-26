@@ -173,7 +173,7 @@ const APP_COMMANDS: &[&str] = &[
 ];
 
 fn main() {
-  // Muse AI Kopdar: tidak ada suntikan env penulis, tidak ada unduhan atau
+  // Kopdar: tidak ada suntikan env penulis, tidak ada unduhan atau
   // build binair eksternal, dan tidak ada ekstensi lokal penulis.
   // Cfg ini tetap dideklarasikan supaya kode yang memeriksanya tidak
   // memicu peringatan unexpected cfg, nilainya tidak pernah diset.

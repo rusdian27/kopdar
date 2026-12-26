@@ -11,7 +11,7 @@ struct Jembatan<R: Runtime>(PluginHandle<R>);
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
   Builder::new("kopdar")
     .setup(|app, api| {
-      app.manage(Jembatan(api.register_android_plugin("com.museaikopdar.app", "KopdarPlugin")?));
+      app.manage(Jembatan(api.register_android_plugin("com.kopdar.app", "KopdarPlugin")?));
       Ok(())
     })
     .build()

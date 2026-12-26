@@ -1,4 +1,4 @@
-// Adapter situs lokal Muse AI Kopdar.
+// Adapter situs lokal Kopdar.
 // Tidak ada server penulis asli: sinkronisasi jarak jauh dinonaktifkan,
 // yang dipakai hanya adapter bawaan dan override lokal pengguna.
 
@@ -301,7 +301,7 @@ pub fn verify_signed_adapters_with_key(
   key_b64: &str,
 ) -> Result<Vec<SiteAdapterConfig>, String> {
   let _ = (version, raw_payload, sig_b64, key_b64);
-  Err("Adapter jarak jauh dinonaktifkan di Muse AI Kopdar".to_string())
+  Err("Adapter jarak jauh dinonaktifkan di Kopdar".to_string())
 }
 
 pub async fn sync_remote_adapters(app_data_dir: PathBuf) {

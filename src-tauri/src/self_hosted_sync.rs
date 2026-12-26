@@ -22,7 +22,7 @@ use tokio_tungstenite::tungstenite::Message;
 use url::Url;
 
 const EVENT_SCOPE_DEFAULT: &str = "muse-ai-kopdar-self-hosted-v1";
-const RAW_OFFICIAL_SERVER_URL: &str = ""; // Muse AI Kopdar: server penulis dibuang
+const RAW_OFFICIAL_SERVER_URL: &str = ""; // Kopdar: server penulis dibuang
 
 pub fn official_server_url() -> Option<String> {
   let clean = RAW_OFFICIAL_SERVER_URL.trim().trim_end_matches('/');

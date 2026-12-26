@@ -51,3 +51,4 @@ pembersihan pemilik.
 - Persetujuan otomatis kini mengenali kata hapus, bayar, keluar akun, dan sejenisnya dalam bahasa Indonesia dan Jepang.
 - Teks sistem Android tersedia dalam bahasa Indonesia. Prompt bawaan diganti dengan prompt berbahasa Indonesia.
 - Ikon dan logo baru.
+- Nama paket diganti dari `com.museaikopdar.app` menjadi `com.kopdar.app`, dan nama aplikasi menjadi Kopdar.

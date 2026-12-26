@@ -1,4 +1,4 @@
-package com.museaikopdar.app
+package com.kopdar.app
 
 import android.app.Activity
 import android.app.AlarmManager
@@ -33,7 +33,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
-import com.museaikopdar.app.session.R
+import com.kopdar.app.session.R
 import java.io.File
 import java.util.Calendar
 import java.util.Locale

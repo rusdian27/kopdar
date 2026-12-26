@@ -1,4 +1,4 @@
-// Stub aman Muse AI Kopdar: ekstensi lokal dan fitur jarak jauh dinonaktifkan.
+// Stub aman Kopdar: ekstensi lokal dan fitur jarak jauh dinonaktifkan.
 // Tanda tangan publik dipertahankan agar modul lain tetap kompatibel.
 
 #[allow(dead_code)]
@@ -20,7 +20,7 @@ pub async fn verify_remote_control_sync_access(
   sync_url: &str,
 ) -> Result<(), String> {
   let _ = (app, sync_url);
-  Err("Kendali jarak jauh dinonaktifkan di Muse AI Kopdar".to_string())
+  Err("Kendali jarak jauh dinonaktifkan di Kopdar".to_string())
 }
 
 #[allow(dead_code)]

@@ -1,4 +1,4 @@
-name: Build Muse AI Kopdar Android
+name: Build Kopdar Android
 
 on:
   workflow_dispatch:
@@ -86,7 +86,7 @@ jobs:
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -n 1)
           : "${apk:?Missing debug APK}"
           ls -la "$apk"
-          cp "$apk" "$RUNNER_TEMP/muse-ai-kopdar-debug.apk"
+          cp "$apk" "$RUNNER_TEMP/kopdar-debug.apk"
       - name: Build release APK
         if: env.APK_VARIANT == 'release'
         run: |
@@ -113,7 +113,7 @@ jobs:
           umask 077
           : "${ANDROID_KEYSTORE_BASE64:?Missing release keystore}"
           keystore="$RUNNER_TEMP/android-release.keystore"
-          aligned="$RUNNER_TEMP/muse-ai-kopdar-aligned.apk"
+          aligned="$RUNNER_TEMP/kopdar-aligned.apk"
           trap 'rm -f "$keystore" "$aligned"' EXIT
           printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unsigned=$(find src-tauri/gen/android/app/build/outputs/apk/universal/release -maxdepth 1 -name '*-unsigned.apk' | head -n 1)
@@ -125,12 +125,21 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
-            --out "$RUNNER_TEMP/muse-ai-kopdar-release.apk" \
+            --out "$RUNNER_TEMP/kopdar-release.apk" \
             "$aligned"
       - name: Verify APK signature
         run: |
-          apk=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'muse-ai-kopdar-*.apk' | head -n 1)
+          apk=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'kopdar-*.apk' | head -n 1)
           : "${apk:?Missing built APK}"
+          # Pastikan identitas aplikasi benar dan isi penting ikut terbawa.
+          info=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump badging "$apk")
+          grep -E "^package:|^application-label" <<<"$info"
+          grep -q "^package: name='com.kopdar.app' " <<<"$info"
+          grep -q "^application-label:'Kopdar'" <<<"$info"
+          isi=$(unzip -l "$apk")
+          grep -q "nada_bell" <<<"$isi"
+          grep -q "lib/arm64-v8a/" <<<"$isi"
+          ls -la "$apk"
           if [ "$APK_VARIANT" = "release" ]; then
             verify_out=$("$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --min-sdk-version 23 --verbose "$apk")
             echo "$verify_out"
@@ -142,8 +151,8 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: muse-ai-kopdar-android-universal-${{ env.APK_VARIANT }}
-          path: ${{ runner.temp }}/muse-ai-kopdar-*.apk
+          name: kopdar-android-universal-${{ env.APK_VARIANT }}
+          path: ${{ runner.temp }}/kopdar-*.apk
           if-no-files-found: error
       # Fitur Pembaruan di aplikasi membaca APK dari GitHub Releases. Hanya tag versi yang diterbitkan.
       - name: Publish release
@@ -156,6 +165,6 @@ jobs:
             echo "Tag $GITHUB_REF_NAME tidak sama dengan versi aplikasi $versi" >&2
             exit 1
           fi
-          cp "$RUNNER_TEMP/muse-ai-kopdar-release.apk" "$RUNNER_TEMP/kopdar-$versi.apk"
+          cp "$RUNNER_TEMP/kopdar-release.apk" "$RUNNER_TEMP/kopdar-$versi.apk"
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/kopdar-$versi.apk" \
             --repo "$GITHUB_REPOSITORY" --title "Kopdar $versi" --generate-notes

@@ -1,4 +1,4 @@
-// Pembaruan Muse AI Kopdar dari GitHub Releases milik repositori ini.
+// Pembaruan Kopdar dari GitHub Releases milik repositori ini.
 // Komunitas penulis asli tetap dinonaktifkan; tipe publiknya dipertahankan agar modul lain kompatibel.
 
 use serde::{Deserialize, Serialize};
@@ -203,7 +203,7 @@ pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), Str
 
 pub async fn fetch_community_qr(force: bool) -> Result<CommunityQrInfo, String> {
   let _ = force;
-  Err("Komunitas dinonaktifkan di Muse AI Kopdar".to_string())
+  Err("Komunitas dinonaktifkan di Kopdar".to_string())
 }
 
 #[cfg(test)]

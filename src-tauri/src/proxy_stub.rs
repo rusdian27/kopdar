@@ -1,4 +1,4 @@
-//! Stub aman Muse AI Kopdar.
+//! Stub aman Kopdar.
 //!
 //! Mesin proxy eksternal, unduhan binair, pool node langganan, dan
 //! menjalankan proses eksternal dinonaktifkan. Signature publik yang
@@ -11,7 +11,7 @@ use crate::storage::{ProxyPool, SubscriptionNode};
 use serde_json::Value;
 use url::Url;
 
-const DISABLED: &str = "Proxy dinonaktifkan di Muse AI Kopdar";
+const DISABLED: &str = "Proxy dinonaktifkan di Kopdar";
 
 #[derive(Debug, Clone)]
 #[cfg_attr(not(desktop), allow(dead_code))]

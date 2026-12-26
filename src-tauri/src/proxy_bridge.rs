@@ -1,4 +1,4 @@
-//! Stub aman Muse AI Kopdar.
+//! Stub aman Kopdar.
 //!
 //! Pool proxy, rotasi IP, jembatan proxy lokal, dan proses eksternal
 //! dinonaktifkan. Signature publik dipertahankan persis seperti aslinya
@@ -9,7 +9,7 @@
 use std::time::Duration;
 use tokio::net::TcpStream;
 
-const DISABLED: &str = "Proxy dinonaktifkan di Muse AI Kopdar";
+const DISABLED: &str = "Proxy dinonaktifkan di Kopdar";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn hash_pool_node_index(account_uuid: &str, len: usize) -> usize {

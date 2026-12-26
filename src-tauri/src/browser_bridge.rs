@@ -1,4 +1,4 @@
-// Stub aman Muse AI Kopdar: jembatan browser dinonaktifkan.
+// Stub aman Kopdar: jembatan browser dinonaktifkan.
 // Signature publik dan bentuk tipe dipertahankan agar pemakai lama
 // tetap terkompilasi, tetapi tidak ada server, koneksi ekstensi,
 // maupun ekspor berkas ekstensi dari modul ini.
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use tauri::AppHandle;
 
-const DISABLED: &str = "dinonaktifkan di Muse AI Kopdar";
+const DISABLED: &str = "dinonaktifkan di Kopdar";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]

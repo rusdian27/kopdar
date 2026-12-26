@@ -25,9 +25,9 @@ function loadLanguage(): AppLanguage {
 }
 
 const DOCUMENT_TITLES: Record<AppLanguage, string> = {
-  "zh-CN": "Muse AI Kopdar",
-  en: "Muse AI Kopdar · AI Account Manager",
-  id: "Muse AI Kopdar · Pengelola Akun AI",
+  "zh-CN": "Kopdar",
+  en: "Kopdar · AI Account Manager",
+  id: "Kopdar · Pengelola Akun AI",
 };
 
 let language = loadLanguage();

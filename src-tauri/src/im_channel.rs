@@ -1,4 +1,4 @@
-// Stub aman Muse AI Kopdar: kanal pesan eksternal dinonaktifkan.
+// Stub aman Kopdar: kanal pesan eksternal dinonaktifkan.
 // Signature publik dan bentuk tipe dipertahankan agar pemakai lama
 // tetap terkompilasi, tetapi tidak ada login, koneksi jaringan,
 // worker, maupun pengiriman pesan dari modul ini.
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tauri::AppHandle;
 use tokio::sync::Mutex as AsyncMutex;
 
-const DISABLED: &str = "dinonaktifkan di Muse AI Kopdar";
+const DISABLED: &str = "dinonaktifkan di Kopdar";
 
 pub fn validate_wechat_base_url(raw: &str) -> Result<String, String> {
   let _ = raw;

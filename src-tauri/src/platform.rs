@@ -3889,7 +3889,7 @@ fn ensure_cue_callback_scheme_registered(app_data_dir: &Path) -> Result<(), Stri
   let url_types_json =
     r#"[{"CFBundleURLName":"Cue Auth Callback","CFBundleURLSchemes":["cuedev"]}]"#;
   let plutil_args: [&[&str]; 5] = [
-    &["-replace", "CFBundleIdentifier", "-string", "com.museaikopdar.app.cue-relay"],
+    &["-replace", "CFBundleIdentifier", "-string", "com.kopdar.app.cue-relay"],
     &["-replace", "CFBundleName", "-string", "Kopdar"],
     &["-replace", "CFBundleDisplayName", "-string", "Kopdar"],
     &["-replace", "LSUIElement", "-bool", "true"],

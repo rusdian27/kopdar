@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.museaikopdar.app.session"
+    namespace = "com.kopdar.app.session"
     compileSdk = 36
 
     defaultConfig {

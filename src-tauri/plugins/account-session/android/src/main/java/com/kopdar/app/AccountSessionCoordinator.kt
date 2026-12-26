@@ -1,4 +1,4 @@
-package com.museaikopdar.app
+package com.kopdar.app
 
 import android.net.Uri
 import app.tauri.plugin.Channel

@@ -20,22 +20,22 @@
 
     <application android:networkSecurityConfig="@xml/maam_network_security_config">
         <provider
-            android:name="com.museaikopdar.app.AccountDownloadFileProvider"
+            android:name="com.kopdar.app.AccountDownloadFileProvider"
             android:authorities="${applicationId}.downloadprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/maam_download_paths" />
         </provider>
         <service
-            android:name="com.museaikopdar.app.KopdarLatarService"
+            android:name="com.kopdar.app.KopdarLatarService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Mengirim prompt terjadwal yang dibuat pengguna saat aplikasi tidak dibuka" />
         </service>
-        <receiver android:name="com.museaikopdar.app.KopdarAlarmReceiver" android:exported="false" />
-        <receiver android:name="com.museaikopdar.app.KopdarBootReceiver" android:exported="true">
+        <receiver android:name="com.kopdar.app.KopdarAlarmReceiver" android:exported="false" />
+        <receiver android:name="com.kopdar.app.KopdarBootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -44,19 +44,19 @@
             </intent-filter>
         </receiver>
         <activity
-            android:name="com.museaikopdar.app.AccountWebActivity"
+            android:name="com.kopdar.app.AccountWebActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
         <activity
-            android:name="com.museaikopdar.app.QrScannerActivity"
+            android:name="com.kopdar.app.QrScannerActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="false"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity
-            android:name="com.museaikopdar.app.OAuthCallbackActivity"
+            android:name="com.kopdar.app.OAuthCallbackActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:noHistory="true"

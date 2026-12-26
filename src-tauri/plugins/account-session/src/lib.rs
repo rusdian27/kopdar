@@ -149,7 +149,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     .setup(|app, api| {
       #[cfg(target_os = "android")]
       let handle =
-        api.register_android_plugin("com.museaikopdar.app", "AccountSessionPlugin")?;
+        api.register_android_plugin("com.kopdar.app", "AccountSessionPlugin")?;
       #[cfg(target_os = "ios")]
       let handle = api.register_ios_plugin(init_plugin_account_session)?;
       app.manage(MobileSessionBridge(handle));

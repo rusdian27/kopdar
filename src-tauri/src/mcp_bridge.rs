@@ -1,4 +1,4 @@
-// Stub aman Muse AI Kopdar: klien dan server MCP dinonaktifkan.
+// Stub aman Kopdar: klien dan server MCP dinonaktifkan.
 // Signature publik dipertahankan agar pemakai lama tetap terkompilasi,
 // tetapi tidak ada proses anak, koneksi jaringan, maupun server lokal
 // yang dijalankan dari modul ini.
@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
-const DISABLED: &str = "dinonaktifkan di Muse AI Kopdar";
+const DISABLED: &str = "dinonaktifkan di Kopdar";
 
 #[derive(Debug, Clone)]
 pub struct DiscoveredMcpBinding {

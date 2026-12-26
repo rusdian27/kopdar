@@ -30,7 +30,7 @@ pub const SYNC_BUNDLE_VERSION: u32 = 1;
 pub const PBKDF2_ITERATIONS: u32 = 120_000;
 pub const MAX_SYNC_BODY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_RELAY_BODY_BYTES: usize = 2 * 1024 * 1024;
-pub const OFFICIAL_RELAY_URL: &str = ""; // Muse AI Kopdar: relay penulis dibuang
+pub const OFFICIAL_RELAY_URL: &str = ""; // Kopdar: relay penulis dibuang
 type _HmacCheck = Hmac<Sha256>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

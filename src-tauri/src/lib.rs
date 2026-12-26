@@ -97,7 +97,7 @@ async fn add_account(
       &alias,
       proxy_url.as_deref(),
       timezone.as_deref(),
-      None, // Muse AI Kopdar: impor cookie dinonaktifkan
+      None, // Kopdar: impor cookie dinonaktifkan
       proxy_pool_id.as_deref(),
       proxy_pool_node_id.as_deref(),
       proxy_via_relay,
@@ -143,7 +143,7 @@ async fn copy_account_cookie(
   uuid: String,
 ) -> Result<(), String> {
   let _ = (app, mgr, webview, provider_id, uuid);
-  Err("Impor dan salin cookie dinonaktifkan di Muse AI Kopdar. Login lewat halaman resmi.".to_string())
+  Err("Impor dan salin cookie dinonaktifkan di Kopdar. Login lewat halaman resmi.".to_string())
 }
 
 #[tauri::command]
@@ -156,7 +156,7 @@ async fn import_account_cookies(
   raw_cookies: String,
 ) -> Result<ManagerSnapshot, String> {
   let _ = (app, mgr, webview, provider_id, uuid, raw_cookies);
-  Err("Impor cookie dinonaktifkan di Muse AI Kopdar. Login lewat halaman resmi.".to_string())
+  Err("Impor cookie dinonaktifkan di Kopdar. Login lewat halaman resmi.".to_string())
 }
 
 #[tauri::command]
@@ -181,7 +181,7 @@ async fn import_cue_token_or_cookies(
   raw_input: String,
 ) -> Result<ManagerSnapshot, String> {
   let _ = (app, mgr, webview, uuid, raw_input);
-  Err("Impor token dan cookie dinonaktifkan di Muse AI Kopdar. Login lewat halaman resmi.".to_string())
+  Err("Impor token dan cookie dinonaktifkan di Kopdar. Login lewat halaman resmi.".to_string())
 }
 
 #[tauri::command]
@@ -2949,24 +2949,24 @@ fn resolve_default_app_data_dir() -> Option<std::path::PathBuf> {
       std::path::PathBuf::from(home)
         .join("Library")
         .join("Application Support")
-        .join("com.museaikopdar.app")
+        .join("com.kopdar.app")
     });
   }
   #[cfg(windows)]
   {
     return std::env::var_os("APPDATA")
-      .map(|appdata| std::path::PathBuf::from(appdata).join("com.museaikopdar.app"));
+      .map(|appdata| std::path::PathBuf::from(appdata).join("com.kopdar.app"));
   }
   #[cfg(all(not(target_os = "macos"), not(windows)))]
   {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-      return Some(std::path::PathBuf::from(xdg).join("com.museaikopdar.app"));
+      return Some(std::path::PathBuf::from(xdg).join("com.kopdar.app"));
     }
     std::env::var_os("HOME").map(|home| {
       std::path::PathBuf::from(home)
         .join(".local")
         .join("share")
-        .join("com.museaikopdar.app")
+        .join("com.kopdar.app")
     })
   }
 }

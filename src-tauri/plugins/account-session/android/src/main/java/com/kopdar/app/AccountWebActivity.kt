@@ -1,4 +1,4 @@
-package com.museaikopdar.app
+package com.kopdar.app
 
 import android.Manifest
 import android.annotation.SuppressLint

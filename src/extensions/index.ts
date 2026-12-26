@@ -95,7 +95,7 @@ export interface DesktopExtension {
   ): boolean | Promise<boolean>;
 }
 
-// Stub aman Muse AI Kopdar: tidak ada ekstensi lokal yang dimuat.
+// Stub aman Kopdar: tidak ada ekstensi lokal yang dimuat.
 const loadedExtensions: DesktopExtension[] = [];
 
 export function getDesktopExtensions(): readonly DesktopExtension[] {

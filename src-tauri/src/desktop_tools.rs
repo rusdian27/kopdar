@@ -1,4 +1,4 @@
-// Stub aman Muse AI Kopdar: kendali desktop dinonaktifkan.
+// Stub aman Kopdar: kendali desktop dinonaktifkan.
 // Signature publik dipertahankan agar pemakai lama tetap terkompilasi,
 // tetapi tidak ada eksekusi shell, kendali mouse atau keyboard,
 // tangkapan layar, maupun akses clipboard di modul ini.
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::oneshot;
 
-const DISABLED: &str = "dinonaktifkan di Muse AI Kopdar";
+const DISABLED: &str = "dinonaktifkan di Kopdar";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
