@@ -34,6 +34,9 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - name: Pakai skrip uji terbaru
+        if: inputs.commit != ''
+        run: git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- scripts/uji_ponsel.py
       - uses: actions/setup-node@v6
         with:
           node-version: 22

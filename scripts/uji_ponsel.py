@@ -209,12 +209,16 @@ def ketik():
     sentuh("[data-a=tplbaru]"); periksa_ketik("23-prompt-baru")
     sentuh("#tp"); periksa_ketik("24-prompt-isi")
     js("document.querySelector('.sh [data-a=tutup]').click()"); time.sleep(1.5)
+
+
+def ketikchat():
+    sh("settings put secure show_ime_with_hard_keyboard 1")
     print("akun:", js("window.__TAURI_INTERNALS__.invoke('add_account',{providerId:'muse',alias:'Uji'}).then(s=>{const a=s.accounts.find(x=>x.providerId==='muse');return a&&a.uuid})"))
-    js("location.hash='chat';setTimeout(()=>location.reload(),300)"); time.sleep(6); foto("25-daftar")
-    sentuh("#view .sc [data-a=buka],#view .sc [data-a=chat],#view .sc a"); sentuh("#ta"); periksa_ketik("26-chat")
+    js("location.hash='chat';setTimeout(()=>location.reload(),300)"); time.sleep(8); foto("25-daftar")
+    sentuh("#view .sc [data-a=buka]"); sentuh("#ta"); periksa_ketik("26-chat")
 
 
-SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik))
+SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik), ("ketikchat", ketikchat))
 PILIH = os.environ.get("LANGKAH", "").split()
 for n, f in SEMUA:
     if PILIH and n not in PILIH:
