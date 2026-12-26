@@ -27,6 +27,22 @@ jobs:
       BUILD_TOOLS: 36.0.0
       APK_VARIANT: ${{ github.ref_type == 'tag' && 'release' || inputs.android_variant }}
     steps:
+      - name: Periksa kunci rilis
+        if: env.APK_VARIANT == 'release'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          for n in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!n}" ] || { echo "::error::Secret $n belum diisi"; exit 1; }
+          done
+          printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cek.keystore"
+          trap 'rm -f "$RUNNER_TEMP/cek.keystore"' EXIT
+          keytool -list -keystore "$RUNNER_TEMP/cek.keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" > /dev/null
+          echo "Kunci rilis dapat dibuka"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
