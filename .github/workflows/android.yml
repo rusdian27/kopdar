@@ -9,6 +9,10 @@ on:
         options: [debug, release]
         default: debug
         required: true
+      tautan_uji:
+        description: Terbitkan APK uji sebagai prarilis dengan tautan langsung
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -167,3 +171,14 @@ jobs:
           cp "$RUNNER_TEMP/kopdar-release.apk" "$RUNNER_TEMP/kopdar-$versi.apk"
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/kopdar-$versi.apk" \
             --repo "$GITHUB_REPOSITORY" --title "Kopdar $versi" --generate-notes
+      # Prarilis tidak dibaca fitur Pembaruan, karena tanda tangan APK uji berubah setiap build.
+      - name: Publish test APK
+        if: env.APK_VARIANT == 'debug' && inputs.tautan_uji
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versi=$(node -p "require('./package.json').version")
+          tag="uji-$versi-$GITHUB_RUN_NUMBER"
+          cp "$RUNNER_TEMP/kopdar-debug.apk" "$RUNNER_TEMP/Kopdar-$versi-debug.apk"
+          gh release create "$tag" "$RUNNER_TEMP/Kopdar-$versi-debug.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Kopdar $versi, versi uji" --notes "APK uji. Belum mendukung pembaruan dari dalam aplikasi."
