@@ -1,0 +1,139 @@
+"""Jalankan Kopdar di emulator Android dan simpan tangkapan layarnya ke log.
+
+Dipakai oleh .github/workflows/uji-ponsel.yml. Tidak masuk ke akun mana pun.
+"""
+import base64, json, re, subprocess, sys, time, urllib.request
+import websocket
+from io import BytesIO
+from PIL import Image
+
+APP = "com.kopdar.app"
+
+
+def adb(*a, biner=False):
+    h = subprocess.run(["adb", *a], capture_output=True, timeout=120)
+    return h.stdout if biner else (h.stdout + h.stderr).decode("utf-8", "replace")
+
+
+def sh(x):
+    return adb("shell", x)
+
+
+def foto(nama):
+    im = Image.open(BytesIO(adb("exec-out", "screencap", "-p", biner=True))).convert("RGB")
+    im.thumbnail((540, 1200))
+    b = BytesIO()
+    im.save(b, "JPEG", quality=72)
+    d = base64.b64encode(b.getvalue()).decode()
+    print(f"@@FOTO {nama} {len(d)}")
+    for i in range(0, len(d), 4000):
+        print(f"@@B {nama} {d[i:i + 4000]}")
+    sys.stdout.flush()
+
+
+def target(cocok):
+    pid = sh(f"pidof {APP}").split()
+    if not pid:
+        raise RuntimeError("aplikasi tidak berjalan")
+    adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{pid[0]}")
+    for t in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=10)):
+        if t.get("type") == "page" and re.search(cocok, t["url"]):
+            return t["webSocketDebuggerUrl"]
+    raise RuntimeError(f"halaman {cocok} tidak ditemukan")
+
+
+def js(kode, cocok="tauri.localhost"):
+    ws = websocket.create_connection(target(cocok), suppress_origin=True, timeout=30)
+    ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
+                        "params": {"expression": kode, "awaitPromise": True, "returnByValue": True, "userGesture": True}}))
+    while True:
+        m = json.loads(ws.recv())
+        if m.get("id") == 1:
+            ws.close()
+            h = m["result"]
+            if "exceptionDetails" in h:
+                return "GALAT " + json.dumps(h["exceptionDetails"])[:600]
+            return h["result"].get("value")
+
+
+def klik(a, tunggu=1.0):
+    h = js(f"(()=>{{const e=document.querySelector('{a}');if(!e)return 'TIDAK ADA {a}'.replace(/\"/g,'');e.click();return 'ok'}})()")
+    print("klik", a, h)
+    time.sleep(tunggu)
+
+
+def ketuk(teks):
+    """Ketuk elemen native berdasarkan teks atau labelnya."""
+    sh("uiautomator dump /sdcard/u.xml")
+    x = sh("cat /sdcard/u.xml")
+    m = re.search(rf'(?:text|content-desc)="{re.escape(teks)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+    print("ketuk", teks, bool(m))
+    if m:
+        a, b, c, d = map(int, m.groups())
+        sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
+
+
+def langkah(nama, f):
+    try:
+        f()
+    except Exception as e:  # satu langkah gagal tidak menghentikan langkah lain
+        print("@@RUSAK", nama, repr(e)[:400])
+
+
+def mulai():
+    print(sh("dumpsys webviewupdate | grep -i 'Current WebView'"))
+    sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+    sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
+    time.sleep(20)
+    foto("01-awal")
+    print("teks:", js("document.body.innerText.slice(0,200)"))
+
+
+def muse():
+    klik("[data-a=plus]"); foto("02-tambah")
+    klik("[data-a=tambah]"); foto("03-tambah-akun")
+    klik("[data-a=webbuka]", 1.5); foto("04-membuka")
+    time.sleep(22); foto("05-muse-terang")
+    js("(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['uji']));a.download='laporan-uji.txt';document.body.append(a);a.click()})()", "muse|meta")
+    time.sleep(3); foto("06-unduhan")
+
+
+def putus():
+    sh("svc wifi disable"); sh("svc data disable"); time.sleep(4)
+    ketuk("Muat ulang"); time.sleep(6); foto("07-putus")
+    sh("svc wifi enable"); sh("svc data enable"); time.sleep(12)
+    ketuk("Coba lagi"); time.sleep(12); foto("08-pulih")
+
+
+def gelap():
+    ketuk("Kembali ke Kopdar"); time.sleep(4); foto("09-kembali")
+    js("location.hash='tampilan'"); time.sleep(1)
+    klik('[data-a=tema][data-v=gelap]'); foto("10-tampilan-gelap")
+    js("location.hash='saya'"); time.sleep(1); klik("[data-a=akunbuka]"); klik("[data-a=akun]"); foto("11-akun")
+    klik("[data-a=masuk]", 20); foto("12-muse-gelap")
+    ketuk("Kembali ke Kopdar"); time.sleep(3)
+
+
+def otomasi():
+    print("latar:", js("window.__TAURI_INTERNALS__.invoke('kopdar_atur',{latar:true}).then(x=>JSON.stringify(x))"))
+    time.sleep(3)
+    print("layanan:", sh(f"dumpsys activity services {APP} | grep -E 'ServiceRecord|isForeground' | head -6"))
+    jam = sh("date -d @$(($(date +%s)+120)) +%H:%M").strip()
+    print("jadwal", jam, js("""(async()=>{const I=__TAURI_INTERNALS__.invoke,s=await I('get_manager_state'),a=s.accounts.find(x=>x.providerId==='muse');
+      return JSON.stringify(await I('kopdar_otomasi_simpan',{jadwal:{id:'',prompt:'Uji',jam:'%s',hari:[0,1,2,3,4,5,6],jenis:'direct',tujuan:a.uuid,aktif:true,susul:true}}))})()""" % jam))
+    print("alarm:", sh(f"dumpsys alarm | grep -A3 {APP} | head -8"))
+    js("location.hash='otomasi'"); time.sleep(1); foto("13-otomasi")
+    sh("input keyevent 3"); sh("input keyevent 26"); time.sleep(170)
+    sh("input keyevent 224"); sh("wm dismiss-keyguard"); time.sleep(2)
+    print("proses hidup:", sh(f"pidof {APP}"))
+    sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(4); foto("14-setelah-jadwal")
+    print("hasil:", js("window.__TAURI_INTERNALS__.invoke('kopdar_muat').then(x=>JSON.stringify(x.otomasi))"))
+    print("notif:", js("window.__TAURI_INTERNALS__.invoke('test_reply_notification',{enablePopup:true,enableSound:true}).then(()=>'ok',e=>'GALAT '+e)"))
+    time.sleep(2); sh("cmd statusbar expand-notifications"); time.sleep(2); foto("15-notifikasi")
+    sh("cmd statusbar collapse")
+
+
+for n, f in (("mulai", mulai), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi)):
+    langkah(n, f)
+print("== galat sistem")
+print(sh("logcat -d -b crash | tail -60"))

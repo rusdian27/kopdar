@@ -9,14 +9,12 @@ import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
-import android.text.TextUtils
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
@@ -36,11 +34,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,19 +69,14 @@ import java.util.concurrent.atomic.AtomicLong
 
 class AccountWebActivity : AppCompatActivity() {
 
-    private lateinit var headerTitleView: TextView
-    private lateinit var backBtn: Button
-    private lateinit var refreshBtn: Button
-    private lateinit var closePopupBtn: Button
+    private lateinit var warna: KopdarWarna
+    private lateinit var bilah: KopdarBilah
+    private lateinit var bilahPopup: KopdarBilah
+    private lateinit var keadaan: KopdarKeadaan
+    private lateinit var pita: KopdarPita
     private lateinit var mainWebContainer: FrameLayout
-    private lateinit var loadingView: ProgressBar
     private lateinit var popupOverlayRoot: LinearLayout
-    private lateinit var popupDomainLabel: TextView
     private lateinit var popupWebContainer: FrameLayout
-    private lateinit var downloadBannerRoot: LinearLayout
-    private lateinit var downloadBannerText: TextView
-    private lateinit var downloadOpenBtn: Button
-    private lateinit var downloadDirBtn: Button
     private lateinit var fullscreenContainer: FrameLayout
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -99,6 +89,8 @@ class AccountWebActivity : AppCompatActivity() {
     private var popupInputEnabled: Boolean = false
     private var closingFromManager: Boolean = false
     private var capturedIdentityHint: String? = null
+    /** Halaman utama gagal dibuka karena jaringan. Galat HTTP tetap menampilkan isi halamannya. */
+    private var jaringanGagal: Boolean = false
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var pendingWebPermissionAllowedResources: Array<String>? = null
@@ -1120,14 +1112,17 @@ class AccountWebActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AccountSessionLanguage.init(this)
+        warna = KopdarWarna.dari(this)
+        if (warna.gelap) setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AccountSessionCoordinator.attachActivity(this)
         buildNativeHierarchy()
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = !warna.gelap
+            isAppearanceLightNavigationBars = !warna.gelap
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -1206,275 +1201,94 @@ class AccountWebActivity : AppCompatActivity() {
         ).toInt()
     }
 
+    private fun muatUlangHalaman() {
+        val target = popupWebView ?: mainWebView ?: return
+        if (target.url.isNullOrBlank()) {
+            currentSpec?.let { target.loadUrl(it.entryUrl) }
+        } else {
+            target.reload()
+        }
+    }
+
     private fun buildNativeHierarchy() {
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F7F7F7"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
+        val penuh = { FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+        val sisa = {
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
+        val tutup = AccountSessionLanguage.text("关闭", "Close", "Tutup")
+        val root = FrameLayout(this).apply { setBackgroundColor(warna.dasar) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
+        bilah = KopdarBilah(
+            this, warna,
+            AccountSessionLanguage.text("返回 Kopdar", "Back to Kopdar", "Kembali ke Kopdar"), { returnToAccountList() },
+            AccountSessionLanguage.text("刷新", "Refresh", "Muat ulang"), { muatUlangHalaman() },
+        )
+        keadaan = KopdarKeadaan(this, warna, AccountSessionLanguage.text("重试", "Try again", "Coba lagi")) {
+            keadaan.buka(teksMembuka())
+            muatUlangHalaman()
         }
+        mainWebContainer = FrameLayout(this)
+        val contentFrame = FrameLayout(this)
+        contentFrame.addView(mainWebContainer, penuh())
+        contentFrame.addView(keadaan, penuh())
+        column.addView(bilah)
+        column.addView(contentFrame, sisa())
 
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#EDEDED"))
-            setPadding(dp(10), dp(6), dp(12), dp(6))
-            minimumHeight = dp(52)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-
-        backBtn = Button(this).apply {
-            textSize = 13f
-            isAllCaps = false
-            setOnClickListener {
-                if (popupWebView != null) {
-                    destroyPopupWebView()
-                } else {
-                    returnToAccountList()
-                }
-            }
-        }
-
-        headerTitleView = TextView(this).apply {
-            setTextColor(Color.parseColor("#191919"))
-            textSize = 15f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(10), 0, dp(10), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f,
-            )
-        }
-
-        refreshBtn = Button(this).apply {
-            textSize = 13f
-            isAllCaps = false
-            setOnClickListener {
-                val target = popupWebView ?: mainWebView
-                if (target != null) {
-                    if (target.url.isNullOrBlank()) {
-                        currentSpec?.let { target.loadUrl(it.entryUrl) }
-                    } else {
-                        target.reload()
-                    }
-                }
-            }
-        }
-
-        topBar.addView(backBtn)
-        topBar.addView(headerTitleView)
-        topBar.addView(refreshBtn)
-
-        val contentFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
-            )
-        }
-
-        loadingView = ProgressBar(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                dp(36),
-                dp(36),
-                Gravity.CENTER,
-            )
-        }
-
-        mainWebContainer = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-
-        contentFrame.addView(loadingView)
-        contentFrame.addView(mainWebContainer)
-        column.addView(topBar)
-        column.addView(contentFrame)
-
+        bilahPopup = KopdarBilah(this, warna, tutup, { destroyPopupWebView() })
+        popupWebContainer = FrameLayout(this)
         popupOverlayRoot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setBackgroundColor(Color.WHITE)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
+            isClickable = true
+            setBackgroundColor(warna.dasar)
+            addView(bilahPopup)
+            addView(popupWebContainer, sisa())
         }
 
-        val popupHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#F2F5FA"))
-            setPadding(dp(12), dp(6), dp(10), dp(6))
-            minimumHeight = dp(48)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-
-        popupDomainLabel = TextView(this).apply {
-            text = ""
-            setTextColor(Color.parseColor("#111827"))
-            textSize = 13f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f,
-            )
-        }
-
-        closePopupBtn = Button(this).apply {
-            textSize = 12f
-            isAllCaps = false
-            setOnClickListener {
-                destroyPopupWebView()
-            }
-        }
-
-        popupHeader.addView(popupDomainLabel)
-        popupHeader.addView(closePopupBtn)
-
-        popupWebContainer = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
-            )
-        }
-
-        popupOverlayRoot.addView(popupHeader)
-        popupOverlayRoot.addView(popupWebContainer)
-
-        downloadBannerRoot = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-            setPadding(dp(12), dp(8), dp(8), dp(8))
-            elevation = dp(6).toFloat()
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.parseColor("#CBD5E1"))
-            }
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM,
-            ).apply {
-                setMargins(dp(10), 0, dp(10), dp(10))
-            }
-        }
-
-        downloadBannerText = TextView(this).apply {
-            text = ""
-            setTextColor(Color.parseColor("#111827"))
-            textSize = 12.5f
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f,
-            )
-        }
-
-        downloadOpenBtn = Button(this).apply {
-            textSize = 12f
-            isAllCaps = false
-            visibility = View.GONE
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setOnClickListener { openLastDownloadedFile() }
-        }
-
-        downloadDirBtn = Button(this).apply {
-            textSize = 12f
-            isAllCaps = false
-            visibility = View.GONE
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setOnClickListener { openDownloadsFolder() }
-        }
-
-        val closeBannerBtn = Button(this).apply {
-            text = "✕"
-            textSize = 12f
-            isAllCaps = false
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(6), dp(4), dp(6), dp(4))
-            setOnClickListener { hideDownloadBanner() }
-        }
-
-        downloadBannerRoot.addView(downloadBannerText)
-        downloadBannerRoot.addView(downloadOpenBtn)
-        downloadBannerRoot.addView(downloadDirBtn)
-        downloadBannerRoot.addView(closeBannerBtn)
-
+        pita = KopdarPita(
+            this, warna,
+            AccountSessionLanguage.text("打开", "Open", "Buka"),
+            AccountSessionLanguage.text("下载目录", "Downloads", "Lihat folder"),
+            tutup,
+            buka = { openLastDownloadedFile() }, folder = { openDownloadsFolder() }, tutup = { hideDownloadBanner() },
+        )
         fullscreenContainer = FrameLayout(this).apply {
             visibility = View.GONE
             setBackgroundColor(Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
         }
 
-        root.addView(column)
-        root.addView(popupOverlayRoot)
-        root.addView(downloadBannerRoot)
-        root.addView(fullscreenContainer)
+        root.addView(column, penuh())
+        root.addView(popupOverlayRoot, penuh())
+        root.addView(
+            pita,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+        )
+        root.addView(fullscreenContainer, penuh())
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val sysBars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomInset = maxOf(sysBars.bottom, ime.bottom)
-            topBar.minimumHeight = dp(52) + sysBars.top
-            topBar.setPadding(
-                dp(10) + sysBars.left,
-                dp(6) + sysBars.top,
-                dp(12) + sysBars.right,
-                dp(6),
-            )
-            popupHeader.minimumHeight = dp(48) + sysBars.top
-            popupHeader.setPadding(
-                dp(12) + sysBars.left,
-                dp(6) + sysBars.top,
-                dp(10) + sysBars.right,
-                dp(6),
-            )
+            val bottomInset = maxOf(sysBars.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+            bilah.tepi(sysBars.left, sysBars.top, sysBars.right)
+            bilahPopup.tepi(sysBars.left, sysBars.top, sysBars.right)
             contentFrame.setPadding(sysBars.left, 0, sysBars.right, bottomInset)
             popupWebContainer.setPadding(sysBars.left, 0, sysBars.right, bottomInset)
-            val lp = downloadBannerRoot.layoutParams as FrameLayout.LayoutParams
-            lp.setMargins(sysBars.left + dp(10), 0, sysBars.right + dp(10), bottomInset + dp(10))
-            downloadBannerRoot.layoutParams = lp
+            (pita.layoutParams as FrameLayout.LayoutParams).setMargins(
+                sysBars.left + dp(14), 0, sysBars.right + dp(14), bottomInset + dp(14),
+            )
+            pita.requestLayout()
             WindowInsetsCompat.CONSUMED
         }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
     }
+
+    private fun teksMembuka(): String = AccountSessionLanguage.text("正在打开…", "Opening Muse…", "Membuka muse.ai…")
+
+    /** Nama akun di bilah. Nama sementara dari sistem tidak ditampilkan. */
+    private fun namaAkun(alias: String?): String =
+        alias.orEmpty().trim().takeUnless { it.any { c -> c in '\u4e00'..'\u9fff' } }.orEmpty()
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun bindSessionSpec(spec: AndroidAccountSessionSpec) {
@@ -1484,13 +1298,10 @@ class AccountWebActivity : AppCompatActivity() {
         currentSpec = spec
         activeSessionGeneration.incrementAndGet()
         mainInputEnabled = false
-        backBtn.text = AccountSessionLanguage.text("← 账号", "← Accounts", "← Kopdar")
-        refreshBtn.text = AccountSessionLanguage.text("刷新", "Refresh", "Muat ulang")
-        closePopupBtn.text = AccountSessionLanguage.text("关闭认证", "Close", "Tutup")
-        downloadOpenBtn.text = AccountSessionLanguage.text("打开", "Open", "Buka")
-        downloadDirBtn.text = AccountSessionLanguage.text("下载目录", "Downloads", "Unduhan")
-        headerTitleView.text = AccountSessionLanguage.text("正在核验会话…", "Verifying session…", "Memeriksa sesi…")
-        loadingView.visibility = View.VISIBLE
+        bilah.alamat(spec.entryUrl, namaAkun(spec.alias))
+        jaringanGagal = false
+        bilah.proses(12)
+        keadaan.buka(teksMembuka())
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             AccountSessionCoordinator.emitSessionFailed(
@@ -1550,6 +1361,8 @@ class AccountWebActivity : AppCompatActivity() {
                     if (view !== mainWebView || currentSpec !== spec) return
                     mainLoadFailed = false
                     committedAuthority = null
+                    jaringanGagal = false
+                    bilah.proses(20)
                     spec.timezoneInitScript?.takeIf { it.isNotBlank() }?.let { tzScript ->
                         view.evaluateJavascript(tzScript, null)
                     }
@@ -1559,7 +1372,21 @@ class AccountWebActivity : AppCompatActivity() {
                     if (view === mainWebView && currentSpec === spec && request.isForMainFrame) {
                         mainLoadFailed = true
                         committedAuthority = null
+                        jaringanGagal = true
+                        bilah.berhenti()
+                        keadaan.gagal(
+                            AccountSessionLanguage.text("页面无法打开", "Page did not open", "Halaman tidak terbuka"),
+                            AccountSessionLanguage.text(
+                                "请检查网络连接后重试。",
+                                "Check your internet connection, then try again.",
+                                "Periksa koneksi internet, lalu coba lagi.",
+                            ),
+                        )
                     }
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    if (ownsMainView(view, spec)) bilah.alamat(url, namaAkun(spec.alias))
                 }
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -1609,11 +1436,16 @@ class AccountWebActivity : AppCompatActivity() {
                     }
 
                     committedAuthority = if (mainLoadFailed) null else uri.encodedAuthority
+                    if (!jaringanGagal) {
+                        bilah.alamat(url, namaAkun(spec.alias))
+                        if (mainInputEnabled) keadaan.sembunyi()
+                    }
                     AccountSessionCoordinator.emitPageCommitVisible(spec, url)
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     if (!ownsMainView(view, spec)) return
+                    if (!jaringanGagal) bilah.proses(100)
                     spec.desktopBridgeScript?.takeIf { it.isNotBlank() }?.let { bridgeJs ->
                         view.evaluateJavascript(bridgeJs, null)
                     }
@@ -1645,6 +1477,10 @@ class AccountWebActivity : AppCompatActivity() {
             }
 
             created.webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView, newProgress: Int) {
+                    if (ownsMainView(view, spec) && !jaringanGagal) bilah.proses(newProgress)
+                }
+
                 override fun onCreateWindow(
                     view: WebView,
                     isDialog: Boolean,
@@ -1914,8 +1750,7 @@ class AccountWebActivity : AppCompatActivity() {
                     destroyPopupWebView()
                     return
                 }
-                val host = uri.host ?: ""
-                popupDomainLabel.text = AccountSessionLanguage.text("认证域名 · $host", "Sign-in domain · $host", "Halaman masuk · $host")
+                bilahPopup.alamat(url)
                 popupOverlayRoot.visibility = View.VISIBLE
                 view.visibility = View.VISIBLE
                 view.isFocusable = true
@@ -1930,6 +1765,10 @@ class AccountWebActivity : AppCompatActivity() {
         }
 
         popup.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                if (view === popupWebView) bilahPopup.proses(newProgress)
+            }
+
             override fun onCloseWindow(window: WebView?) {
                 if (window === popupWebView) destroyPopupWebView()
             }
@@ -1947,7 +1786,8 @@ class AccountWebActivity : AppCompatActivity() {
         }
 
         popupWebView = popup
-        popupDomainLabel.text = ""
+        bilahPopup.alamat(null)
+        bilahPopup.berhenti()
         popupOverlayRoot.visibility = View.GONE
         popupWebContainer.removeAllViews()
         popupWebContainer.addView(
@@ -1973,8 +1813,8 @@ class AccountWebActivity : AppCompatActivity() {
             return
         }
         val wv = mainWebView ?: return
-        headerTitleView.text = AccountSessionLanguage.localizeTitle(title)
-        loadingView.visibility = View.GONE
+        bilah.alamat(wv.url ?: spec.entryUrl, namaAkun(title.substringAfter(" · ", spec.alias)))
+        if (!jaringanGagal) keadaan.sembunyi()
         wv.visibility = View.VISIBLE
         wv.isFocusable = true
         wv.isFocusableInTouchMode = true
@@ -2143,7 +1983,8 @@ class AccountWebActivity : AppCompatActivity() {
         popupWebView = null
         popupInputEnabled = false
         popupOverlayRoot.visibility = View.GONE
-        popupDomainLabel.text = ""
+        bilahPopup.alamat(null)
+        bilahPopup.berhenti()
         popupWebContainer.removeAllViews()
         popup?.setDownloadListener(null)
         popup?.removeJavascriptInterface(ANDROID_DOWNLOAD_BRIDGE_NAME)
@@ -3003,13 +2844,7 @@ class AccountWebActivity : AppCompatActivity() {
         autoHide: Boolean,
     ) {
         cancelDownloadBannerTimer()
-        downloadBannerText.text = text
-        downloadBannerText.setTextColor(
-            Color.parseColor(if (isError) "#B91C1C" else "#111827")
-        )
-        downloadOpenBtn.visibility = if (canOpen) View.VISIBLE else View.GONE
-        downloadDirBtn.visibility = if (showDir) View.VISIBLE else View.GONE
-        downloadBannerRoot.visibility = View.VISIBLE
+        pita.tampil(text, isError, canOpen, showDir)
         if (autoHide) {
             val task = Runnable { hideDownloadBanner() }
             downloadBannerHideRunnable = task
@@ -3024,7 +2859,7 @@ class AccountWebActivity : AppCompatActivity() {
 
     private fun hideDownloadBanner() {
         cancelDownloadBannerTimer()
-        downloadBannerRoot.visibility = View.GONE
+        pita.sembunyi()
     }
 
     private fun openLastDownloadedFile() {

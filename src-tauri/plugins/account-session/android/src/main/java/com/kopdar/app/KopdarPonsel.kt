@@ -394,6 +394,7 @@ class KopdarPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun aturTema(invoke: Invoke) {
         val gelap = invoke.parseArgs(AturTemaArgs::class.java).gelap
+        KopdarWarna.simpan(activity, gelap)
         activity.runOnUiThread {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val terang = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or

@@ -73,14 +73,6 @@ internal object AccountSessionLanguage {
         this.english -> english
         else -> chinese
     }
-
-    fun localizeTitle(raw: String): String {
-        if (!this.english) return raw
-        return raw
-            .replace("小豆 · 豆包", "Xiaodou · Doubao")
-            .replace("小豆", "Xiaodou")
-            .replace("已登录账号", "Signed-in account")
-    }
 }
 
 @InvokeArg
