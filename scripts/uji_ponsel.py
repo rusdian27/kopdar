@@ -212,8 +212,12 @@ def ketik():
 
 
 def ketikchat():
+    adb("root"); time.sleep(4)  # halaman Muse dimatikan supaya tidak menutupi layar chat
+    print("tanpa web:", sh(f"pm disable {APP}/{APP}.AccountWebActivity")); time.sleep(3)
+    if not sh(f"pidof {APP}").strip():
+        sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(20)
     sh("settings put secure show_ime_with_hard_keyboard 1")
-    print("akun:", js("window.__TAURI_INTERNALS__.invoke('add_account',{providerId:'muse',alias:'Uji'}).then(s=>{const a=s.accounts.find(x=>x.providerId==='muse');return a&&a.uuid})"))
+    print("akun:", js("window.__TAURI_INTERNALS__.invoke('add_account',{providerId:'muse',alias:'Uji'}).then(s=>{const a=s.accounts.find(x=>x.providerId==='muse');return a&&a.uuid},e=>'GALAT '+e)"))
     js("location.hash='chat';setTimeout(()=>location.reload(),300)"); time.sleep(8); foto("25-daftar")
     sentuh("#view .sc [data-a=buka]"); sentuh("#ta"); periksa_ketik("26-chat")
 
