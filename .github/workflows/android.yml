@@ -146,6 +146,9 @@ jobs:
             echo "$verify_out" | grep -q "Verified using v1 scheme (JAR signing): true"
             echo "$verify_out" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
             echo "$verify_out" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+            # Sidik jari sertifikat Kopdar. Kunci yang salah membuat pembaruan ditolak Android.
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "$apk" \
+              | grep -q "SHA-256 digest: ce6036e3072b67385ba0b5eaf4534e788373d557756332a507dcd16f49db7041"
           else
             "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$apk"
           fi
