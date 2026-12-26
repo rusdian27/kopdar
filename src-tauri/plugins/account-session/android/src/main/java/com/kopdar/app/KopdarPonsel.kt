@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
+import android.graphics.Insets
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -388,7 +389,14 @@ class KopdarPlugin(private val activity: Activity) : Plugin(activity) {
                 webView.evaluateJavascript(
                     "window.__kopdarTepi&&window.__kopdarTepi(${tepi[0]},${tepi[1]},${tepi[2]})", null,
                 )
-                v.onApplyWindowInsets(insets)
+                // Papan ketik diurus oleh tampilan lewat __kopdarTepi. Kalau WebView ikut mengurusnya
+                // (sejak versi 139), halaman bergeser dua kali dan isian bisa tertutup.
+                val sisa = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowInsets.Builder(insets).setInsets(WindowInsets.Type.ime(), Insets.NONE).build()
+                } else {
+                    insets
+                }
+                v.onApplyWindowInsets(sisa)
             }
             webView.requestApplyInsets()
         }

@@ -385,12 +385,12 @@ const intip=new IntersectionObserver(l=>l.forEach(x=>{if(!x.isIntersecting)retur
 new MutationObserver(()=>{for(const e of $$('img[data-c]'))if(!e.getAttribute('src')&&!e.classList.contains('rs'))intip.observe(e);}).observe($('#app'),{childList:true,subtree:true,attributes:true,attributeFilter:['data-c']});
 /* tombol kembali Android */
 window.__maamHandleAndroidBack=()=>{if($('#layer').innerHTML){tutup();return true;}const h=kini();if(!T.includes(h)){A.kembali();return true;}if(h!=='chat'){go('chat');return true;}return false;};
-/* bilah status, navigasi, dan papan ketik. Sebagian WebView sudah mengecilkan layar sendiri, jadi hanya sisanya yang ditambahkan */
+/* bilah status, navigasi, dan papan ketik. Yang dikurangkan hanya penyusutan halaman (innerHeight). visualViewport tidak dipakai: sejak WebView 139 ia ikut mengecil saat papan ketik terbuka padahal halamannya tetap setinggi layar */
 const tinggi0=()=>Math.max(tinggi0.h||0,innerHeight);tinggi0.h=innerHeight;let tepi=null;
-function aturTepi(){const e=document.documentElement.style;if(!tepi)return;const vv=visualViewport?visualViewport.height*visualViewport.scale:innerHeight,susut=Math.max(0,tinggi0()-vv);const ketik=tepi[2]>80;e.setProperty('--at',tepi[0]+'px');e.setProperty('--bw',(ketik?0:tepi[1])+'px');e.setProperty('--kt',(ketik?Math.max(0,tepi[2]-susut):0)+'px');if(ketik&&R&&dekatK)bawah(false);}
+function aturTepi(){const e=document.documentElement.style;if(!tepi)return;const susut=Math.max(0,tinggi0()-innerHeight);const ketik=tepi[2]>80;e.setProperty('--at',tepi[0]+'px');e.setProperty('--bw',(ketik?0:tepi[1])+'px');e.setProperty('--kt',(ketik?Math.max(0,tepi[2]-susut):0)+'px');if(ketik&&R&&dekatK)bawah(false);}
 let dekatK=true;
 window.__kopdarTepi=(a,b,k)=>{const lama=tepi?.[2]||0;if(k>80&&lama<=80)dekatK=R?dekat():false;tepi=[a,b,k];aturTepi();};
-visualViewport?.addEventListener('resize',aturTepi);addEventListener('orientationchange',()=>{tinggi0.h=0;setTimeout(()=>{tinggi0.h=innerHeight;aturTepi();},300);});
+addEventListener('resize',aturTepi);addEventListener('orientationchange',()=>{tinggi0.h=0;setTimeout(()=>{tinggi0.h=innerHeight;aturTepi();},300);});
 
 addEventListener('hashchange',rute);addEventListener('online',()=>{S.dm='biasa';segar();if(R)cpDraw(C(R));});addEventListener('offline',()=>{S.dm='offline';segar();if(R)cpDraw(C(R));});
 aturDibuka(()=>document.hidden?null:R);
