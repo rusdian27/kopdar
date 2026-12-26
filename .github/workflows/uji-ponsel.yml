@@ -10,6 +10,9 @@ on:
       api:
         description: Versi API Android. "terbaru" memilih image paling baru.
         default: "35"
+      commit:
+        description: Commit yang diuji. Kosong berarti yang terbaru.
+        default: ""
 
 permissions:
   contents: read
@@ -23,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -77,6 +81,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
