@@ -6996,16 +6996,22 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
     }
   }
   try {
-    const res = null as unknown as UpdateCheckResult; // Kopdar: update penulis dinonaktifkan
+    const res = await Promise.race([
+      invoke<UpdateCheckResult>("check_for_updates"),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(
+          () => reject(new Error("Pemeriksaan pembaruan tidak merespons. Periksa koneksi internet lalu coba lagi.")),
+          25000,
+        ),
+      ),
+    ]);
     updateState.result = res;
     updateState.error = null;
     updateState.lastCheckedAt = Date.now();
     updateState.lastFailedAt = 0;
   } catch (err) {
     updateState.lastFailedAt = Date.now();
-    if (!silent) {
-      updateState.error = String(err);
-    }
+    updateState.error = String(err);
   } finally {
     updateState.checking = false;
     if (!silent || updateState.result?.hasUpdate || modal.kind === "update") {

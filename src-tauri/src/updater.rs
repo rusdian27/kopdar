@@ -149,7 +149,7 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   // 404 berarti belum ada versi yang diterbitkan.
   if balasan.status().as_u16() == 404 {
     return Ok(dari_rilis(&kini, Rilis {
-      tag_name: kini.clone(), body: None, published_at: None, html_url: String::new(), assets: Vec::new(),
+      tag_name: kini.clone(), body: Some("__belum_ada_rilis_stabil__".to_string()), published_at: None, html_url: String::new(), assets: Vec::new(),
     }));
   }
   if !balasan.status().is_success() {

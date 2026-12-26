@@ -105,8 +105,8 @@ const UP={baru:'',mb:0,s:'diam',p:0,kapan:sim.get('upk',''),isi:[],req:null,get 
 const upG=()=>{if(/^(update|saya)$/.test(kini()))gambar();},upMB=()=>UP.mb?(UP.p/100*UP.mb).toFixed(1).replace('.',',')+' dari '+UP.mb.toFixed(1).replace('.',',')+' MB':'Mohon tunggu';
 const wifi=()=>!S.upw||!navigator.connection?.type||/wifi|ethernet|unknown/.test(navigator.connection.type);
 async function upCek(diam){if(/cek|unduh|pasang|siap/.test(UP.s))return;UP.s='cek';UP.er='';if(!diam)upG();
-  try{const h=await invoke('check_for_updates');UP.kapan=Date.now();sim.set('upk',UP.kapan);
-    if(!h.hasUpdate)UP.s='terbaru';else{UP.s='ada';UP.baru=h.latestVersion;UP.mb=(h.size||0)/1048576;UP.isi=(h.releaseNotes||'').split('\n').map(x=>x.replace(/^\s*(?:[-*]|\d+[.)])\s*|^#+\s*|\*\*/g,'').trim()).filter(x=>x&&!/^https?:/.test(x)).slice(0,8);UP.req={version:h.latestVersion,downloadUrl:h.downloadUrl,sha256:h.sha256,filename:h.filename};
+  try{const h=await Promise.race([invoke('check_for_updates'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Pemeriksaan pembaruan tidak merespons. Periksa koneksi internet lalu coba lagi.')),25000))]);UP.kapan=Date.now();sim.set('upk',UP.kapan);
+    if(!h.hasUpdate){if(h.releaseNotes==='__belum_ada_rilis_stabil__'){UP.s=diam?'diam':'gagal';UP.er='Belum ada rilis stabil di GitHub.';}else UP.s='terbaru';}else{UP.s='ada';UP.baru=h.latestVersion;UP.mb=(h.size||0)/1048576;UP.isi=(h.releaseNotes||'').split('\n').map(x=>x.replace(/^\s*(?:[-*]|\d+[.)])\s*|^#+\s*|\*\*/g,'').trim()).filter(x=>x&&!/^https?:/.test(x)).slice(0,8);UP.req={version:h.latestVersion,downloadUrl:h.downloadUrl,sha256:h.sha256,filename:h.filename};
       if(diam&&S.upo&&wifi())return upUnduh();}
   }catch(e){UP.s=diam?'diam':'gagal';UP.er=teks(e,'Periksa koneksi internet.');}
   upG();}
