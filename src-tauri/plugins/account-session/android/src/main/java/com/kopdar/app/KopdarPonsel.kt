@@ -110,10 +110,14 @@ internal object KopdarNotifikasi {
     }
 
     private fun saluran(context: Context, nada: String, berkas: String?): String {
-        val id = AWALAN + if (nada == "kustom") "kustom_" + (berkas?.let { File(it).name } ?: "") else nada.lowercase(Locale.ROOT)
+        val uri = sumberNada(context, nada, berkas)
+        /* Nomor nada bawaan bisa bergeser setelah aplikasi diperbarui. Nomornya ikut di nama saluran
+           supaya saluran dibuat ulang dan nadanya tidak tertukar. */
+        val nomor = uri?.takeIf { it.scheme == "android.resource" }?.lastPathSegment.orEmpty()
+        val id = AWALAN + (if (nada == "kustom") "kustom_" + (berkas?.let { File(it).name } ?: "") else nada.lowercase(Locale.ROOT)) +
+            (if (nomor.isEmpty()) "" else "_$nomor")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return id
         val nm = manajer(context)
-        val uri = sumberNada(context, nada, berkas)
         if (nm.getNotificationChannel(id) == null) {
             nm.notificationChannels.filter { it.id.startsWith(AWALAN) }.forEach { nm.deleteNotificationChannel(it.id) }
             nm.createNotificationChannel(

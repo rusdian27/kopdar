@@ -139,7 +139,10 @@ jobs:
           grep -q "^package: name='com.kopdar.app' " <<<"$info"
           grep -q "^application-label:'Kopdar'" <<<"$info"
           isi=$(unzip -l "$apk")
-          grep -q "nada_bell" <<<"$isi"
+          # Android memendekkan nama berkas di APK rilis, jadi nada dihitung dari jumlahnya.
+          nada=$(grep -c '\.mp3$' <<<"$isi" || true)
+          echo "Berkas nada: $nada"
+          [ "$nada" -ge 6 ]
           grep -q "lib/arm64-v8a/" <<<"$isi"
           ls -la "$apk"
           if [ "$APK_VARIANT" = "release" ]; then
@@ -169,8 +172,9 @@ jobs:
             exit 1
           fi
           cp "$RUNNER_TEMP/kopdar-release.apk" "$RUNNER_TEMP/kopdar-$versi.apk"
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/kopdar-$versi.apk" \
-            --repo "$GITHUB_REPOSITORY" --title "Kopdar $versi" --generate-notes
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Kopdar $versi" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/kopdar-$versi.apk" --repo "$GITHUB_REPOSITORY" --clobber
       # Prarilis tidak dibaca fitur Pembaruan, karena tanda tangan APK uji berubah setiap build.
       - name: Publish test APK
         if: env.APK_VARIANT == 'debug' && inputs.tautan_uji
