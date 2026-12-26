@@ -13,6 +13,9 @@ on:
       grafis:
         description: Opsi grafis emulator.
         default: "-gpu swiftshader_indirect"
+      emulator:
+        description: Nomor build emulator. Kosong berarti yang terbaru.
+        default: ""
       commit:
         description: Commit yang diuji. Kosong berarti yang terbaru.
         default: ""
@@ -85,6 +88,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disk-size: 8G
+          emulator-build: ${{ inputs.emulator }}
           ram-size: 5120M
           heap-size: 512M
           cores: 4

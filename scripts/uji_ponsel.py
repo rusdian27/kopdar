@@ -20,7 +20,15 @@ def sh(x):
 
 
 def foto(nama):
-    im = Image.open(BytesIO(adb("exec-out", "screencap", "-p", biner=True))).convert("RGB")
+    try:
+        im = Image.open(BytesIO(adb("exec-out", "screencap", "-p", biner=True))).convert("RGB")
+    except Exception:  # sebagian image emulator tidak bisa memotret layar, jadi halamannya saja yang dipotret
+        ws = websocket.create_connection(target("tauri.localhost"), suppress_origin=True, timeout=30)
+        ws.send(json.dumps({"id": 1, "method": "Page.captureScreenshot"}))
+        while (m := json.loads(ws.recv())).get("id") != 1:
+            pass
+        ws.close()
+        im = Image.open(BytesIO(base64.b64decode(m["result"]["data"]))).convert("RGB")
     im.thumbnail((540, 1200))
     b = BytesIO()
     im.save(b, "JPEG", quality=72)
@@ -83,8 +91,12 @@ def langkah(nama, f):
 def mulai():
     print(sh("dumpsys webviewupdate | grep -i 'Current WebView'"))
     sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
-    sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
-    time.sleep(20)
+    sh("cmd overlay enable com.android.internal.systemui.navbar.threebutton"); time.sleep(5)
+    for _ in range(5):  # image baru kadang memulai ulang sistemnya setelah menyala
+        sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
+        time.sleep(20)
+        if sh(f"pidof {APP}").strip().isdigit():
+            break
     foto("01-awal")
     print("teks:", js("document.body.innerText.slice(0,200)"))
 
