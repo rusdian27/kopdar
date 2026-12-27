@@ -532,7 +532,7 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
 ];
 
 const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string[]) => string]> = [
-  [/^仅(?:账号|主)?管理页可以?(?:调用)?(.+)$/, () => "Aksi ini hanya bisa dilakukan dari halaman utama Kopdar"],
+  [/^仅(?:账号|主)?管理页可以?(?:调用)?(.+)$/, () => "Aksi ini hanya dapat dilakukan dari halaman utama Kopdar"],
   [/^A2A 接力 #(\d+)$/, (_, n) => `Estafet #${n}`],
   [/^A2A 接力第\s*(\d+)\s*跳$/, (_, n) => `Estafet lompatan ke-${n}`],
   [/^(.+?)\s*·\s*每日$/, (_, p) => `${tBackend(p)} · Harian`],
@@ -551,8 +551,8 @@ const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string
   [/^明天\s*(.+?)\s*重置$/, (_, tm) => `Reset besok ${tm}`],
   [/^(?:将在\s*)?(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s*([0-9:]+))?\s*重置$/, (_, y, m, d, tm) => (tm ? `Reset ${d}/${m}/${y} ${tm}` : `Reset ${d}/${m}/${y}`)],
   [/^(?:将在\s*)?(\d{1,2})月(\d{1,2})日(?:\s*([0-9:]+))?\s*重置$/, (_, m, d, tm) => (tm ? `Reset ${d}/${m} ${tm}` : `Reset ${d}/${m}`)],
-  [/^每周([一二三四五六日天])(?:\s*([0-9:]+))?\s*重置$/, (_, wd, tm) => `Reset tiap ${ID_WEEKDAYS[wd] ?? wd}${tm ? ` ${tm}` : ""}`],
-  [/^每周([一二三四五六日天])$/, (_, wd) => `Tiap ${ID_WEEKDAYS[wd] ?? wd}`],
+  [/^每周([一二三四五六日天])(?:\s*([0-9:]+))?\s*重置$/, (_, wd, tm) => `Reset setiap ${ID_WEEKDAYS[wd] ?? wd}${tm ? ` ${tm}` : ""}`],
+  [/^每周([一二三四五六日天])$/, (_, wd) => `Setiap ${ID_WEEKDAYS[wd] ?? wd}`],
   [/^(?:每周限额将在|周限额重置时间[:：]?|将在)\s*(.+?)\s*重置$/, (_, val) => `Reset ${tBackend(val)}`],
   [/^(?:每周限额将在|周限额重置时间[:：]?|将在)\s*(.+)$/, (_, val) => `Reset ${tBackend(val)}`],
   [/^约\s*(\d+)\s*天后重置$/, (_, d) => `Reset dalam ~${d} hari`],
@@ -563,9 +563,9 @@ const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string
   [/^周期[:：]\s*(.+)$/, (_, period) => `Periode: ${period}`],
   [/^有效期至\s*(.+)$/, (_, d) => `Berlaku sampai ${d}`],
   [/^(.+?)额度$/, (_, name) => `Kuota ${tBackend(name)}`],
-  [/^已开启自动同步（每\s*(\d+)\s*分钟\s*\/\s*登录变更即时触发）$/, (_, mins) => `Sinkron otomatis aktif (tiap ${mins} menit / langsung saat masuk)`],
-  [/^已开启自动同步（每\s*(\d+)\s*分钟）$/, (_, mins) => `Sinkron otomatis aktif (tiap ${mins} menit)`],
-  [/^(启动|恢复)检查：本地已是最新$/, (_, phase) => `Cek saat ${phase === "启动" ? "dibuka" : "dilanjutkan"}: sudah terbaru`],
+  [/^已开启自动同步（每\s*(\d+)\s*分钟\s*\/\s*登录变更即时触发）$/, (_, mins) => `Sinkron otomatis aktif (setiap ${mins} menit / langsung saat masuk)`],
+  [/^已开启自动同步（每\s*(\d+)\s*分钟）$/, (_, mins) => `Sinkron otomatis aktif (setiap ${mins} menit)`],
+  [/^(启动|恢复)检查：本地已是最新$/, (_, phase) => `Pemeriksaan saat ${phase === "启动" ? "dibuka" : "dilanjutkan"}: sudah terbaru`],
   [
     /^(启动|恢复)已自动合并（新增\s*(\d+)\s*\/\s*更新\s*(\d+)\s*账号(?:\s*\/\s*同步\s*(\d+)\s*登录态)?）$/,
     (_, phase, a, u, c) =>

@@ -50,7 +50,7 @@ impl SessionManager {
           }
         }
       }
-      Some(acc.alias.clone())
+      Some(crate::kopdar::nama_akun(&locked.store.accounts, acc))
     }
   }
 
@@ -1907,7 +1907,7 @@ impl SessionManager {
         return Err("单条群聊消息不能超过 60000 字".to_string());
       }
       let effective_raw_content = if trimmed.is_empty() {
-        "Tolong baca dan tangani lampiran yang saya kirim.".to_string()
+        "Baca lampiran berikut dan berikan tanggapan.".to_string()
       } else {
         trimmed.clone()
       };
@@ -1915,7 +1915,7 @@ impl SessionManager {
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("我")
+        .unwrap_or("Anda")
         .to_string();
 
       let group_automation_allowed = crate::extensions::is_group_automation_available(app).await;
@@ -2042,12 +2042,12 @@ impl SessionManager {
         let tpl_step0_hint = active_template.as_ref().and_then(|tpl| {
           let st = tpl.steps.first()?;
           let mut parts = Vec::new();
-          parts.push(format!("按接力模板「{}」第 1/{} 步执行", tpl.name, tpl.steps.len()));
+          parts.push(format!("Templat estafet {}, langkah 1 dari {}.", tpl.name, tpl.steps.len()));
           if !st.stage_prompt.trim().is_empty() {
-            parts.push(format!("要求：{}", st.stage_prompt.trim()));
+            parts.push(format!("Instruksi: {}", st.stage_prompt.trim()));
           }
           if !st.expected_deliverable.trim().is_empty() {
-            parts.push(format!("期望交付物：{}", st.expected_deliverable.trim()));
+            parts.push(format!("Hasil yang diharapkan: {}", st.expected_deliverable.trim()));
           }
           Some(parts.join("\n"))
         });
@@ -2530,7 +2530,7 @@ impl SessionManager {
         Err(message.error.clone().unwrap_or_else(|| "成员尚未完成".to_string()))
       };
       let (slot, label) = task.worker_label.clone().unwrap_or_else(|| {
-        (crate::group_orchestrator::slot_label(results.len()), message.sender_name.clone())
+        (crate::group_orchestrator::slot_label(results.len()), crate::kopdar::nama_pengirim(&message.sender_name))
       });
       results.push((slot, label, result));
     }
@@ -2878,7 +2878,7 @@ impl SessionManager {
             .filter(|message| message.targets.contains(&member_key))
             .ok_or_else(|| "找不到对应的原始提问消息，请重新发送".to_string())?;
           let prompt = if parent.content.trim().is_empty() {
-            "Tolong baca dan tangani lampiran yang saya kirim."
+            "Baca lampiran berikut dan berikan tanggapan."
           } else {
             &parent.content
           };
@@ -2900,7 +2900,7 @@ impl SessionManager {
             let text = Self::completed_group_reply_text(group, earlier)
               .filter(|text| earlier.status == GroupReplyStatus::Done && !text.is_empty())
               .ok_or_else(|| "请先完成前序评审阶段".to_string())?;
-            completed.push((earlier.sender_name.clone(), text));
+            completed.push((crate::kopdar::nama_pengirim(&earlier.sender_name), text));
           }
           let (instruction, fallback, attachment) =
             Self::build_group_review_stage(&member_key, stage_label, &completed);
@@ -3297,7 +3297,7 @@ impl SessionManager {
             ).to_string()
           });
         let status = self.notification_text("（待确认）", " (approval required)");
-        Some((format!("{group_name} · {}{status}", m.sender_name), body))
+        Some((format!("{group_name} · {}{status}", crate::kopdar::nama_pengirim(&m.sender_name)), body))
       } else if prev_status != GroupReplyStatus::Done
         && status == GroupReplyStatus::Done
         && m.role == "assistant"
@@ -3306,7 +3306,7 @@ impl SessionManager {
         let preview = Self::format_notification_preview(
           &m.content, !m.media.is_empty(), self.ui_english.load(Ordering::Relaxed),
         );
-        Some((format!("{group_name} · {}", m.sender_name), preview))
+        Some((format!("{group_name} · {}", crate::kopdar::nama_pengirim(&m.sender_name)), preview))
       } else {
         None
       };
@@ -3685,14 +3685,14 @@ impl SessionManager {
     if let Some((local, _)) = trimmed.split_once('@') {
       let clean_local = local.trim();
       if !clean_local.is_empty() {
-        return clean_local.to_string();
+        return crate::kopdar::nama_pengirim(clean_local);
       }
     } else if !trimmed.is_empty() {
-      return trimmed.to_string();
+      return crate::kopdar::nama_pengirim(trimmed);
     }
     member
       .and_then(|mk| resolve_provider(&mk.provider_id).map(|s| s.info.short_name))
-      .unwrap_or_else(|| "成员".to_string())
+      .unwrap_or_else(|| "anggota lain".to_string())
   }
 
   #[cfg(test)]
@@ -3763,7 +3763,7 @@ impl SessionManager {
         return None;
       }
     }
-    Some(s.chars().take(max_chars).collect())
+    Some(crate::kopdar::rapikan_sebutan(s).chars().take(max_chars).collect())
   }
 
   #[allow(clippy::too_many_arguments)]
@@ -4476,7 +4476,7 @@ impl SessionManager {
         .filter_map(|m| {
           Self::resolve_member_alias_locked(&locked, m).map(|a| {
             format!(
-              "@「{}」",
+              "@{}",
               Self::format_disambiguated_member_mention_token(m, &a, &member_pairs)
             )
           })

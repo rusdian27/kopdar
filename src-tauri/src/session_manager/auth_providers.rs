@@ -1165,7 +1165,7 @@ impl SessionManager {
             sender_name: if m.role == "assistant" {
               alias.clone()
             } else {
-              "我".to_string()
+              "Anda".to_string()
             },
             content: clean_text,
             created_at_ms,

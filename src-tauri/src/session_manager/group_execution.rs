@@ -183,7 +183,7 @@ impl SessionManager {
               .as_deref()
               .is_some_and(|s| !s.trim().is_empty())
         })
-        .map(|u| format!("[用户附件: {} ({}, {} bytes)]", u.name, u.mime_type, u.size))
+        .map(|u| format!("[Lampiran: {} ({}, {} byte)]", u.name, u.mime_type, u.size))
         .collect();
       if !notes.is_empty() {
         prompt_parts.push(notes.join("\n"));
@@ -1432,7 +1432,7 @@ impl SessionManager {
               .iter()
               .map(|(att, path)| {
                 format!(
-                  "[用户附加本地文件: {} ({}, {})]",
+                  "[Lampiran: {} ({}, {})]",
                   path.display(),
                   att.name,
                   att.mime_type
@@ -2152,7 +2152,7 @@ impl SessionManager {
               .and_then(|v| v.as_str())
               .map(|s| s.trim().to_string())
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| "页面需要授权或输入确认信息以继续".to_string());
+              .unwrap_or_else(|| "Halaman memerlukan persetujuan untuk melanjutkan.".to_string());
             let mut options: Vec<DirectApprovalOption> = ap_val
               .get("options")
               .and_then(|v| v.as_array())
@@ -2419,7 +2419,7 @@ impl SessionManager {
     ((cur_idx + 2)..steps.len()).find(|&idx| &steps[idx].member == target)
   }
 
-  fn build_template_step_context(
+  pub(super) fn build_template_step_context(
     tpl: &GroupRelayTemplate,
     step_idx: usize,
     is_return: bool,
@@ -2430,25 +2430,25 @@ impl SessionManager {
     let mut parts = Vec::new();
     let stage_label = if is_return {
       parts.push(format!(
-        "【退回重做】按接力模板「{}」第 {}/{} 步处理",
+        "Perbaikan untuk templat estafet {}, langkah {} dari {}.",
         tpl.name, step_no, total
       ));
       format!("退回·{} {}/{}", tpl.name, step_no, total)
     } else {
       parts.push(format!(
-        "按接力模板「{}」第 {}/{} 步执行",
+        "Templat estafet {}, langkah {} dari {}.",
         tpl.name, step_no, total
       ));
       format!("模板·{} {}/{}", tpl.name, step_no, total)
     };
     if !step.stage_prompt.trim().is_empty() {
-      parts.push(format!("要求：{}", step.stage_prompt.trim()));
+      parts.push(format!("Instruksi: {}", step.stage_prompt.trim()));
     }
     if !step.expected_deliverable.trim().is_empty() {
-      parts.push(format!("期望交付物：{}", step.expected_deliverable.trim()));
+      parts.push(format!("Hasil yang diharapkan: {}", step.expected_deliverable.trim()));
     }
     if is_return {
-      parts.push("完成后请 @ 下一步成员，或直接回复以按模板继续接力。".to_string());
+      parts.push("Setelah selesai, tandai anggota pada langkah berikutnya dengan @, atau jawab langsung agar tugas diteruskan sesuai templat.".to_string());
     }
     (step_idx as u8, stage_label, parts.join("\n"))
   }
@@ -2977,7 +2977,7 @@ impl SessionManager {
         .map(|message| {
           (
             message.media.clone(),
-            message.sender_name.clone(),
+            crate::kopdar::nama_pengirim(&message.sender_name),
             message.task.as_ref().and_then(|t| t.task_card_id.clone()),
             message.task.as_ref().map(|t| t.kind),
           )
@@ -3493,7 +3493,7 @@ impl SessionManager {
       };
       let max_rounds = locked.store.group_chats[group_index].max_relay_hops.clamp(1, 3);
       let commander_alias = Self::resolve_member_alias_locked(&locked, &commander_key)
-        .unwrap_or_else(|| "指挥官".to_string());
+        .unwrap_or_else(|| "Pemimpin".to_string());
       let workers = Self::commander_workers(&locked, group_index, &commander_key);
       let Some(task) = locked.store.group_chats[group_index].messages.iter_mut()
         .find(|message| message.id == initial_cmd_msg_id)

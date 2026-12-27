@@ -21,7 +21,7 @@ fn clip_with_notice(text: &str, max_chars: usize) -> String {
     return trimmed.to_string();
   }
   let head: String = trimmed.chars().take(max_chars).collect();
-  format!("{head}\n...（内容过长已截断，共 {total} 字符）")
+  format!("{head}\n...(dipotong, panjang asli {total} karakter)")
 }
 
 fn file_ext_lower(name: &str) -> String {
@@ -412,7 +412,7 @@ fn extract_excel_text(bytes: &[u8]) -> Option<String> {
     let mut section = format!("### Sheet: {name}\n{}", lines.join("\n"));
     if total_rows > MAX_SHEET_ROWS || total_cols > MAX_SHEET_COLS {
       section.push_str(&format!(
-        "\n...（工作表共 {total_rows} 行 × {total_cols} 列，已展示前 {MAX_SHEET_ROWS} 行、{MAX_SHEET_COLS} 列）"
+        "\n...(lembar berisi {total_rows} baris × {total_cols} kolom, ditampilkan {MAX_SHEET_ROWS} baris dan {MAX_SHEET_COLS} kolom pertama)"
       ));
     }
     parts.push(section);
@@ -668,13 +668,13 @@ pub fn format_extracted_documents_block(attachments: &[DirectUploadAttachment]) 
     if let Some(text) = extract_attachment_text(att) {
       let clipped = clip_with_notice(&text, remaining.min(MAX_CHARS_PER_DOC));
       remaining = remaining.saturating_sub(clipped.chars().count());
-      sections.push(format!("[附件文档内容: {}]\n{}", att.name, clipped));
+      sections.push(format!("[Isi dokumen: {}]\n{}", att.name, clipped));
       if remaining == 0 {
         break;
       }
     } else if file_ext_lower(&att.name) == "pdf" || mime == "application/pdf" {
       sections.push(format!(
-        "[附件文档: {}]\n（未能提取到可选中文本，可能为扫描图片版 PDF 或受密码保护）",
+        "[Dokumen: {}]\n(Teks tidak dapat dibaca. Berkas mungkin hasil pindaian atau dilindungi kata sandi.)",
         att.name
       ));
     }
@@ -811,6 +811,6 @@ mod tests {
       extracted_text: Some(long_txt),
     };
     let res = extract_attachment_text(&att).expect("prefer extracted_text");
-    assert!(res.contains("内容过长已截断"));
+    assert!(res.contains("dipotong, panjang asli"));
   }
 }

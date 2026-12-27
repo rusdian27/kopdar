@@ -175,7 +175,7 @@ pub fn build_commander_synthesis_instruction(
         parts.push(format!("{header}\n{body}"));
       }
       Err(err) => {
-        parts.push(format!("{header}\n[Gagal: {err}]"));
+        parts.push(format!("{header}\n[Gagal: {}]", crate::kopdar::alasan_gagal(err)));
       }
     }
   }

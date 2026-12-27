@@ -1673,7 +1673,7 @@ impl SessionManager {
               key.clone(),
               entry.webview_label.clone(),
               short_name,
-              acc.alias.clone(),
+              crate::kopdar::nama_akun(&locked.store.accounts, acc),
             ));
           }
           out
@@ -1754,7 +1754,8 @@ impl SessionManager {
         (false, false) => "收到新回复",
       }.to_string();
     }
-    let mut chars = trimmed.chars();
+    let rapi = crate::kopdar::rapikan_sebutan(trimmed);
+    let mut chars = rapi.chars();
     let head: String = chars.by_ref().take(80).collect();
     if chars.next().is_some() {
       format!("{head}…")
@@ -1939,7 +1940,7 @@ impl SessionManager {
       .notify_ai_reply(
         app,
         "alert",
-        format!("{provider_label} · {alias}"),
+        if alias.starts_with(provider_label) { alias.to_string() } else { format!("{provider_label} · {alias}") },
         message.to_string(),
         Some(key.provider_id.as_str().to_string()),
         Some(key.uuid.clone()),
@@ -1954,16 +1955,17 @@ impl SessionManager {
     }
     let acc_opt = {
       let locked = self.inner.lock().await;
-      locked
-        .store
-        .accounts
+      let semua = &locked.store.accounts;
+      semua
         .iter()
         .find(|a| &a.provider_id == &key.provider_id && a.uuid == key.uuid)
-        .cloned()
+        .map(|a| (a.clone(), crate::kopdar::nama_akun(semua, a)))
     };
-    let Some(acc) = acc_opt else {
+    let Some((mut acc, nama)) = acc_opt else {
       return;
     };
+    let tanpa_nama = crate::kopdar::nama_sementara(&acc.alias);
+    acc.alias = nama;
     let provider_label = resolve_provider(&acc.provider_id)
       .map(|s| s.info.short_name)
       .unwrap_or_else(|| acc.provider_id.as_str().to_string());
@@ -1976,10 +1978,14 @@ impl SessionManager {
           &acc.alias,
           &provider_label,
           "logged_out",
-          self.notification_text(
-            "登录态已失效，请在看板中重新登录或切换其他可用账号",
-            "Your session has expired. Sign in again or switch to another account.",
-          ),
+          if tanpa_nama && crate::kopdar::bahasa_indonesia() {
+            "Akun ini belum masuk."
+          } else {
+            self.notification_text(
+              "登录态已失效，请在看板中重新登录或切换其他可用账号",
+              "Your session has expired. Sign in again or switch to another account.",
+            )
+          },
         )
         .await;
       return;

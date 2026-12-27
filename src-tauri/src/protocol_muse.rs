@@ -1795,10 +1795,10 @@ fn build_muse_approval_request(item: &Value, approval_id: String) -> DirectAppro
     .filter(|s| !s.is_empty());
 
   let summary = match (title, desc) {
-    (Some(t), Some(d)) if t != d => format!("{t}：{d}"),
+    (Some(t), Some(d)) if t != d => format!("{t}: {d}"),
     (Some(t), _) => t.to_string(),
     (_, Some(d)) => d.to_string(),
-    _ => "Muse 请求授权确认".to_string(),
+    _ => "Muse meminta persetujuan.".to_string(),
   };
 
   let mut options = Vec::new();
@@ -5408,7 +5408,7 @@ fn side_chat_account_lock(account_uuid: &str) -> Arc<tokio::sync::Mutex<()>> {
   )
 }
 
-pub const BRAIN_SIDE_CHAT_TITLE: &str = "Kopdar内置大脑旁聊";
+pub const BRAIN_SIDE_CHAT_TITLE: &str = "Kopdar: obrolan pendamping";
 
 pub async fn send_side_chat_prompt(
   account_uuid: &str,
@@ -5416,7 +5416,7 @@ pub async fn send_side_chat_prompt(
   cookie_header: &str,
   prompt: &str,
 ) -> ProtocolOutcome<ProtocolReply> {
-  send_side_chat_prompt_with_title(account_uuid, "Kopdar翻译旁聊", proxy_url, cookie_header, prompt)
+  send_side_chat_prompt_with_title(account_uuid, "Kopdar: terjemahan", proxy_url, cookie_header, prompt)
     .await
 }
 
@@ -5774,7 +5774,7 @@ async fn send_on_connected_muse(
     }
   };
   let effective_prompt = if prompt.trim().is_empty() && !items.is_empty() {
-    "请查看并处理我上传的附件。"
+    "Baca lampiran berikut dan berikan tanggapan."
   } else {
     prompt
   };

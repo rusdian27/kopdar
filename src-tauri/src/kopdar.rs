@@ -116,7 +116,8 @@ struct Isi {
 
 static ISI: OnceLock<Mutex<Isi>> = OnceLock::new();
 static TERLIHAT: AtomicBool = AtomicBool::new(false);
-static INDONESIA: AtomicBool = AtomicBool::new(false);
+/// Bawaan `true`: layanan latar bisa mengirim notifikasi sebelum tampilan sempat mengatur bahasa.
+static INDONESIA: AtomicBool = AtomicBool::new(true);
 
 fn isi() -> std::sync::MutexGuard<'static, Isi> {
   ISI
@@ -158,6 +159,58 @@ pub fn bahasa_indonesia() -> bool {
   INDONESIA.load(Ordering::Relaxed)
 }
 
+/// Nama bawaan dari backend untuk akun yang belum punya nama sendiri.
+pub fn nama_sementara(nama: &str) -> bool {
+  matches!(nama.trim(), "待登录账号" | "已登录账号" | "自定义账号")
+}
+
+/// Nama akun untuk notifikasi dan instruksi. Akun tanpa nama memakai "Muse 1", "Muse 2", sama seperti di tampilan.
+pub fn nama_akun(semua: &[crate::storage::AccountRecord], akun: &crate::storage::AccountRecord) -> String {
+  if !nama_sementara(&akun.alias) {
+    return akun.alias.clone();
+  }
+  let label = crate::providers::resolve_provider(&akun.provider_id)
+    .map(|s| s.info.short_name)
+    .unwrap_or_else(|| "Akun".to_string());
+  let urutan = semua.iter().filter(|a| a.provider_id == akun.provider_id).position(|a| a.uuid == akun.uuid).unwrap_or(0) + 1;
+  format!("{label} {urutan}")
+}
+
+/// Nama pengirim yang tersimpan di pesan lama, tanpa nama bawaan backend.
+pub fn nama_pengirim(nama: &str) -> String {
+  if nama_sementara(nama) { "Muse".to_string() } else { nama.trim().to_string() }
+}
+
+/// `@「Nama」` dari versi lama menjadi `@Nama`.
+pub fn rapikan_sebutan(teks: &str) -> String {
+  let mut hasil = String::with_capacity(teks.len());
+  let mut sisa = teks;
+  while let Some(i) = sisa.find('@') {
+    hasil.push_str(&sisa[..=i]);
+    sisa = &sisa[i + 1..];
+    for (buka, tutup) in [('「', '」'), ('『', '』')] {
+      let Some((nama, lanjut)) = sisa.strip_prefix(buka).and_then(|s| s.split_once(tutup)) else {
+        continue;
+      };
+      if !nama.contains('\n') {
+        hasil.push_str(nama);
+        sisa = lanjut;
+      }
+    }
+  }
+  hasil.push_str(sisa);
+  hasil
+}
+
+/// Alasan kegagalan untuk disertakan dalam instruksi ke Muse. Rincian teknis dari backend tidak ikut dikirim.
+pub fn alasan_gagal(galat: &str) -> String {
+  if galat.trim().is_empty() || galat.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
+    "balasan tidak diterima".to_string()
+  } else {
+    galat.trim().to_string()
+  }
+}
+
 /// Teks notifikasi dalam bahasa Indonesia. Kuncinya teks Inggris dari backend.
 pub fn teks_notifikasi(inggris: &'static str) -> &'static str {
   match inggris {
@@ -170,6 +223,10 @@ pub fn teks_notifikasi(inggris: &'static str) -> &'static str {
     "Allow notifications for Kopdar in your system settings." => "Izinkan notifikasi Kopdar di pengaturan ponsel.",
     "Failed to send test notification" => "Notifikasi uji gagal dikirim",
     "Notification task failed" => "Notifikasi gagal dikirim",
+    "New reply in the web session" => "Balasan baru di halaman Muse",
+    "Approval or additional information is required." => "Tindakan ini memerlukan persetujuan Anda.",
+    " (approval required)" => " (menunggu persetujuan)",
+    "Enable system notifications or a notification sound." => "Aktifkan notifikasi atau nada terlebih dahulu.",
     lain => lain,
   }
 }

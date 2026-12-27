@@ -38,7 +38,7 @@ function namaAkun(a, i) { if (a.alias && !/[\u4e00-\u9fff]/.test(a.alias)) retur
 
 /* pesan */
 const BERJALAN = new Set(['queued', 'sending', 'streaming']);
-export const bersih = s => (s || '').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+export const bersih = s => (s || '').replace(/@[「『]([^」』\n]{1,80})[」』]/g, '@$1').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\n{3,}/g, '\n\n').trim();
 const jenis = f => f.kind === 'image' ? 'img' : f.kind === 'video' ? 'vid' : 'doc';
 const namaBerkas = f => f.name?.trim() || (f.kind === 'image' ? 'Gambar' : f.kind === 'video' ? 'Video' : 'Berkas');
 /* halaman web yang dibaca Muse, tersimpan oleh versi lama dengan judul halaman sebagai nama */
@@ -116,7 +116,7 @@ export function susun() {
   /* di mode estafet, tunjukkan ke siapa tugas diteruskan */
   for (const c of CH) if (c.k === 'g') c.ms.forEach((m, i) => { const n = c.ms[i + 1]; if (m.w !== 'me' && n?.tg === 'a2a_relay' && n.w && n.w !== m.w && !m.jln) m.to = n.w; });
   D.CH = CH; D.jobs = jobs;
-  D.NOTE = (s.notes || []).map(n => Object.assign([n.title, n.content], { id: n.id, pinned: n.pinned, tags: n.tags || [], src: n.sourceLabel || null }));
+  D.NOTE = (s.notes || []).map(n => Object.assign([n.title, n.content], { id: n.id, pinned: n.pinned, tags: n.tags || [], src: n.sourceLabel ? teks(n.sourceLabel, '') : null }));
   D.TPL = (s.promptTemplates || []).map(t => Object.assign([t.shortcut, t.content], { id: t.id, title: t.title }));
   const ada = new Set(CH.map(c => c.id)); for (const k of Object.keys(un)) if (!ada.has(k)) delete un[k];
   proses = new Set([...proses].filter(k => ada.has(k.split('|')[0])));

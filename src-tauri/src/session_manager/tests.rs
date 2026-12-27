@@ -1418,7 +1418,7 @@
     );
     assert_eq!(
       SessionManager::format_notification_preview("   ", true, false),
-      "[收到图片/附件回复]"
+      "Mengirim gambar atau berkas"
     );
     let long = "啊".repeat(90);
     let out = SessionManager::format_notification_preview(&long, false, false);
@@ -2615,7 +2615,7 @@
 
   fn tanpa_mandarin(nama: &str, teks: &str) {
     assert!(
-      !teks.chars().any(|c| ('\u{3000}'..='\u{303f}').contains(&c) && c != '「' && c != '」'
+      !teks.chars().any(|c| ('\u{3000}'..='\u{303f}').contains(&c)
         || ('\u{4e00}'..='\u{9fff}').contains(&c)
         || ('\u{ff00}'..='\u{ffef}').contains(&c)),
       "{nama} masih memuat teks Mandarin: {teks}"
@@ -2677,11 +2677,34 @@
       }
     }
     tanpa_mandarin("estafet", &SessionManager::build_a2a_relay_prompt("Kreator", "Draf", &[]));
+
+    // akun tanpa nama, sebutan versi lama, templat estafet, dan galat backend juga ikut terkirim
+    {
+      let mut locked = mgr.inner.lock().await;
+      locked.store.accounts[1].alias = "待登录账号".to_string();
+      let grup = &mut locked.store.group_chats[0];
+      grup.workflow_mode = GroupWorkflowMode::A2aRelay;
+      for m in &mut grup.messages {
+        m.sender_name = "待登录账号".to_string();
+        if m.role == "assistant" {
+          m.content = "@「Staff」 periksa draf ini".to_string();
+        }
+      }
+    }
+    let (_, _, teks, _, _) = mgr.build_turn_prompt_for_member("g", &kunci, 0, "a2", "u2", "Periksa", None, 0).await.unwrap();
+    tanpa_mandarin("akun tanpa nama", &teks);
+    assert!(teks.contains("@Muse 2") && teks.contains("@Staff periksa") && !teks.contains('「'), "{teks}");
+    let templat: GroupRelayTemplate = serde_json::from_value(serde_json::json!({"id":"t","name":"Video","createdAtMs":1,"updatedAtMs":1,
+      "steps":[{"id":"l1","member":anggota(a),"stagePrompt":"Tulis","expectedDeliverable":"Naskah"}]})).unwrap();
+    for kembali in [false, true] {
+      tanpa_mandarin("templat", &SessionManager::build_template_step_context(&templat, 0, kembali).2);
+    }
+    assert_eq!(crate::kopdar::rapikan_sebutan("a@b.c @「A B」, @『C』 @「buka"), "a@b.c @A B, @C @「buka");
     use crate::group_orchestrator as o;
     let pekerja = [("A", "Kreator", Some("penulis")), ("B", "Admin", None)].map(|(slot, n, r)| o::CommanderWorker {
       key: kunci.clone(), slot: slot.into(), alias: n.into(), provider_short: "Muse".into(), display_tag: n.into(), role: r.map(Into::into),
     });
-    let hasil = [("A".to_string(), "Kreator".to_string(), Ok("x".to_string())), ("B".to_string(), String::new(), Err("gagal".to_string()))];
+    let hasil = [("A".to_string(), "Kreator".to_string(), Ok("x".to_string())), ("B".to_string(), String::new(), Err("读取账号登录态失败".to_string()))];
     tanpa_mandarin("pemimpin", &o::build_commander_system_instruction(1, 3, "Buat video", &pekerja, false));
     tanpa_mandarin("tugas", &o::build_worker_task_instruction("S", "Buat video", "Tulis", false));
     for ronde in [1, 3] {

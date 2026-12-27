@@ -211,7 +211,7 @@ impl SessionManager {
       self
         .send_muse_side_chat_with_tracking(
           target_key,
-          "Kopdar网关旁聊",
+          "Kopdar: gateway",
           proxy_url.as_ref(),
           &cookie_header,
           prompt,
@@ -1166,7 +1166,7 @@ impl SessionManager {
         let preview = Self::format_notification_preview(
           &msg.content, !msg.media.is_empty(), self.ui_english.load(Ordering::Relaxed),
         );
-        Some((format!("{provider_label} · {display_alias}"), preview))
+        Some((format!("{provider_label} · {}", crate::kopdar::nama_pengirim(&display_alias)), preview))
       } else {
         None
       };
@@ -1438,7 +1438,7 @@ impl SessionManager {
         id: user_msg_id.clone(),
         role: "user".to_string(),
         sender: None,
-        sender_name: "我".to_string(),
+        sender_name: "Anda".to_string(),
         content: content.clone(),
         created_at_ms: now,
         status: GroupReplyStatus::Done,

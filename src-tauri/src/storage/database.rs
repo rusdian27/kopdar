@@ -738,7 +738,7 @@ mod tests {
       id: id.to_string(),
       role: role.to_string(),
       sender: None,
-      sender_name: if role == "user" { "我".to_string() } else { "AI".to_string() },
+      sender_name: if role == "user" { "Anda".to_string() } else { "AI".to_string() },
       content: content.to_string(),
       created_at_ms: 1_700_000_000_000,
       status,

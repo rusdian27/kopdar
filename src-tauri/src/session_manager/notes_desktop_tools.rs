@@ -71,7 +71,7 @@ impl SessionManager {
         .find(|l| !l.is_empty())
         .map(|l| l.trim_start_matches(['#', '-', '*', ' ']).chars().take(36).collect::<String>())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "未命名笔记".to_string())
+        .unwrap_or_else(|| "Tanpa judul".to_string())
     } else {
       trimmed_title
     };
@@ -332,7 +332,7 @@ impl SessionManager {
               kind: AiNoteActionKind::Create,
               status: AiNoteActionStatus::Error,
               note_id: None,
-              title: "新建笔记".to_string(),
+              title: "Catatan baru".to_string(),
               content: String::new(),
               tags: Vec::new(),
               pinned: act.pinned,
@@ -349,7 +349,7 @@ impl SessionManager {
               .find(|l| !l.is_empty())
               .map(|l| l.trim_start_matches(['#', '-', '*', ' ']).chars().take(36).collect::<String>())
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| "AI 新建笔记".to_string())
+              .unwrap_or_else(|| "Catatan baru".to_string())
           } else {
             raw_title
           };
@@ -402,7 +402,7 @@ impl SessionManager {
               kind: AiNoteActionKind::Append,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak ditemukan".to_string()),
               content: append_body,
               tags: Vec::new(),
               pinned: None,
@@ -475,7 +475,7 @@ impl SessionManager {
               kind: AiNoteActionKind::Replace,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak ditemukan".to_string()),
               content: new_content,
               tags: act.tags.unwrap_or_default(),
               pinned: act.pinned,
@@ -528,7 +528,7 @@ impl SessionManager {
               kind: AiNoteActionKind::Delete,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak ditemukan".to_string()),
               content: String::new(),
               tags: Vec::new(),
               pinned: None,
@@ -565,7 +565,7 @@ impl SessionManager {
               kind: AiNoteActionKind::Read,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak ditemukan".to_string()),
               content: String::new(),
               tags: Vec::new(),
               pinned: None,
@@ -634,8 +634,8 @@ impl SessionManager {
         .accounts
         .iter()
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-        .map(|a| format!("AI 单聊 · {}", a.alias))
-        .unwrap_or_else(|| "AI 单聊".to_string());
+        .map(|a| format!("Chat · {}", crate::kopdar::nama_akun(&locked.store.accounts, a)))
+        .unwrap_or_else(|| "Chat".to_string());
       let (records, read_payloads, store_mutated) =
         Self::apply_parsed_note_actions_locked(&mut locked.store, parsed, &source_label, allow_read_followup);
       if records.is_empty() {
@@ -686,8 +686,8 @@ impl SessionManager {
         .group_chats
         .iter()
         .find(|g| g.id == group_id)
-        .map(|g| format!("群聊 · {}", g.name))
-        .unwrap_or_else(|| "AI 群聊".to_string());
+        .map(|g| format!("Grup · {}", g.name))
+        .unwrap_or_else(|| "Grup".to_string());
       let (records, read_payloads, store_mutated) =
         Self::apply_parsed_note_actions_locked(&mut locked.store, parsed, &source_label, allow_read_followup);
       if records.is_empty() {
