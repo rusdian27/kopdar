@@ -3931,6 +3931,7 @@ async fn finalize_muse_reply_media(
       state.media.push(item);
     }
   }
+  let mut sumber_pilihan = std::mem::take(&mut state.widget_events);
   let hist_path = muse_history_path(state.session_id.as_deref());
   match conn
     .unary_json(SERVICE_DAEMON, "GET", &hist_path, &[], Duration::from_secs(8))
@@ -3942,6 +3943,11 @@ async fn finalize_muse_reply_media(
         &state.sent_node_id,
         &state.seen_message_ids,
       );
+      if crate::muse_pilihan::ada_pilihan(&state.reply_text) {
+        sumber_pilihan.extend(
+          muse_history_turn(&val, &state.sent_node_id, Some(&state.seen_message_ids)).into_iter().cloned(),
+        );
+      }
       let cand_count = hist_cands.len();
       if !hist_cands.is_empty() {
         resolve_muse_media_candidates(conn, proxy_url, cookie_header, hist_cands, state).await;
@@ -3960,6 +3966,12 @@ async fn finalize_muse_reply_media(
     }
   }
   state.reply_text = strip_muse_sandbox_markdown_placeholders(&state.reply_text);
+  if crate::muse_pilihan::ada_pilihan(&state.reply_text) {
+    state.reply_text = crate::muse_pilihan::isi_pilihan(&state.reply_text, &sumber_pilihan);
+    if state.reply_text.contains("[[hatch_widget:") {
+      crate::kopdar::simpan_data_pilihan(&sumber_pilihan);
+    }
+  }
 }
 
 struct MuseStreamState {
@@ -3986,6 +3998,8 @@ struct MuseStreamState {
   root_completed_bubbles: u32,
   last_status_sig: Option<(Option<String>, String, u64)>,
   had_progress_event: bool,
+  /// Kejadian yang menyebut widget, sumber isi daftar pilihan.
+  widget_events: Vec<Value>,
 }
 
 fn muse_event_message_id<'a>(ev: &'a Value, payload: &'a Value) -> Option<&'a str> {
@@ -4236,6 +4250,9 @@ async fn process_muse_event_line(
       state.last_status_sig = Some(sig);
       status_sig_changed = true;
     }
+  }
+  if !is_subagent && state.widget_events.len() < 24 && line.len() < 200_000 && line.contains("widget") {
+    state.widget_events.push(ev.clone());
   }
   let is_progress_ev = ev_low.starts_with("delta.")
     || matches!(ev_low.as_str(), "message.assistant" | "message.tool" | "message.part")
@@ -4921,6 +4938,7 @@ async fn stream_muse_reply_with_session(
     root_completed_bubbles: 0,
     last_status_sig: None,
     had_progress_event: false,
+    widget_events: Vec::new(),
   };
   let mut chat_stream_err_status: Option<u64> = None;
   let mut chat_stream_err_body: Vec<u8> = Vec::new();
@@ -6303,6 +6321,7 @@ mod tests {
       root_completed_bubbles: 0,
       last_status_sig: None,
       had_progress_event: false,
+    widget_events: Vec::new(),
     };
 
     assert!(append_muse_bubble_text(&mut state, Some("m1"), "做好了发给你。", &None));
@@ -6390,6 +6409,7 @@ mod tests {
       root_completed_bubbles: 1,
       last_status_sig: Some((Some("root".to_string()), "waiting_for_subagents".to_string(), 1)),
       had_progress_event: false,
+    widget_events: Vec::new(),
     };
 
     // Simulate new root bubble start clearing stale subagent wait state

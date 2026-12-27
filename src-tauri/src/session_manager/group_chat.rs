@@ -2508,7 +2508,7 @@ impl SessionManager {
     }
     Some(replies.into_iter()
       .filter(|reply| reply.status == GroupReplyStatus::Done && !reply.content.trim().is_empty())
-      .map(|reply| reply.content.as_str())
+      .map(|reply| crate::muse_pilihan::polos(&reply.content))
       .collect::<Vec<_>>()
       .join("\n\n"))
   }
@@ -3767,7 +3767,7 @@ impl SessionManager {
         return None;
       }
     }
-    Some(crate::kopdar::rapikan_sebutan(crate::kopdar::pisah_selesai(s).0).chars().take(max_chars).collect())
+    Some(crate::kopdar::rapikan_sebutan(&crate::muse_pilihan::polos(crate::kopdar::pisah_selesai(s).0)).chars().take(max_chars).collect())
   }
 
   #[allow(clippy::too_many_arguments)]

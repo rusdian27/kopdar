@@ -2379,7 +2379,8 @@ impl SessionManager {
     boleh_kembali: bool,
   ) -> Option<AccountKey> {
     let (isi, selesai) = crate::kopdar::pisah_selesai(jawaban);
-    if selesai || isi.trim().is_empty() {
+    // daftar pilihan menunggu jawaban pengguna, jadi giliran berhenti dulu
+    if selesai || isi.trim().is_empty() || crate::muse_pilihan::ada_pilihan(isi) {
       return None;
     }
     let akhir = isi.trim().lines().last().unwrap_or_default();

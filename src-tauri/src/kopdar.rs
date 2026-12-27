@@ -220,6 +220,14 @@ pub fn pisah_selesai(teks: &str) -> (&str, bool) {
   (teks, false)
 }
 
+/// Simpan susunan widget Muse yang belum dikenal di ponsel, supaya pengguna bisa menyalinnya untuk diperiksa.
+pub fn simpan_data_pilihan(sumber: &[serde_json::Value]) {
+  let Some(berkas) = isi().berkas.as_ref().map(|p| p.with_file_name("kopdar-widget.json")) else { return };
+  let data: Vec<_> = sumber.iter().map(crate::muse_pilihan::bentuk).collect();
+  let teks: String = serde_json::to_string(&data).unwrap_or_default().chars().take(24_000).collect();
+  let _ = std::fs::write(berkas, teks);
+}
+
 /// Alasan kegagalan untuk disertakan dalam instruksi ke Muse. Rincian teknis dari backend tidak ikut dikirim.
 pub fn alasan_gagal(galat: &str) -> String {
   if galat.trim().is_empty() || galat.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
@@ -842,6 +850,13 @@ pub async fn kopdar_ponsel(
 ) -> Result<serde_json::Value, String> {
   hanya_utama(&webview)?;
   let nilai = nilai.unwrap_or_default();
+  if aksi == "dataPilihan" {
+    let berkas = isi().berkas.as_ref().map(|p| p.with_file_name("kopdar-widget.json"));
+    return berkas
+      .and_then(|p| std::fs::read_to_string(p).ok())
+      .map(serde_json::Value::String)
+      .ok_or_else(|| "Data pilihan belum tersedia.".to_string());
+  }
   #[cfg(target_os = "android")]
   {
     use crate::platform::mobile::kopdar::panggil;
