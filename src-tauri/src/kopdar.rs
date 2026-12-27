@@ -502,6 +502,19 @@ pub fn mulai(app: &AppHandle, mgr: &Arc<SessionManager>, folder: PathBuf) {
 
 // ---------------------------------------------------------------- bagian ponsel
 
+/// Jaga ponsel tetap memproses balasan beberapa menit ke depan walau layarnya mati. Hanya saat latar belakang aktif.
+pub fn jaga_menyala(app: &AppHandle) {
+  #[cfg(target_os = "android")]
+  if simpanan().latar {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+      let _ = crate::platform::mobile::kopdar::panggil::<serde_json::Value>(&app, "jaga", serde_json::json!({})).await;
+    });
+  }
+  #[cfg(not(target_os = "android"))]
+  let _ = app;
+}
+
 /// Sampaikan jadwal dan pilihan latar belakang ke Android supaya alarm tetap berbunyi saat ponsel tidur.
 async fn pasang_latar(app: &AppHandle) {
   #[cfg(target_os = "android")]

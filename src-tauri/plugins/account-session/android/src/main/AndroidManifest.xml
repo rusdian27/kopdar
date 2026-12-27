@@ -32,8 +32,14 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Mengirim prompt terjadwal yang dibuat pengguna saat aplikasi tidak dibuka" />
+                android:value="Mengirim prompt terjadwal dan menyelesaikan percakapan grup yang dimulai pengguna saat aplikasi tidak dibuka" />
         </service>
+        <activity
+            android:name="com.kopdar.app.KopdarMulaiUlangActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":ulang"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver android:name="com.kopdar.app.KopdarAlarmReceiver" android:exported="false" />
         <receiver android:name="com.kopdar.app.KopdarBootReceiver" android:exported="true">
             <intent-filter>

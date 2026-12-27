@@ -264,6 +264,17 @@ internal object KopdarJadwal {
         daya.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kopdar:otomasi").acquire(3 * 60_000L)
     }
 
+    private var kunciBalasan: PowerManager.WakeLock? = null
+
+    /** Satu kunci untuk semua balasan yang ditunggu. Waktunya diperpanjang setiap giliran dimulai. */
+    @Synchronized
+    fun jagaBalasan(context: Context) {
+        val daya = context.applicationContext.getSystemService(PowerManager::class.java) ?: return
+        val kunci = kunciBalasan ?: daya.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kopdar:balasan")
+            .apply { setReferenceCounted(false) }.also { kunciBalasan = it }
+        kunci.acquire(10 * 60_000L)
+    }
+
     fun layanan(context: Context, nyala: Boolean) {
         val intent = Intent(context, KopdarLatarService::class.java)
         if (!nyala) {
@@ -322,7 +333,9 @@ class KopdarLatarService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Kopdar ditutup dari daftar aplikasi. Jadwal berikutnya diingatkan lewat notifikasi alarm.
+        // Kopdar digeser dari daftar aplikasi. Selama latar belakang aktif, prosesnya ditahan oleh KopdarTahan.
+        if (KopdarJadwal.berjalan && KopdarTahan.perlu(this)) return
+        // Jadwal berikutnya diingatkan lewat notifikasi alarm.
         KopdarJadwal.berjalan = false
         stopSelf()
     }
@@ -470,6 +483,13 @@ class KopdarPlugin(private val activity: Activity) : Plugin(activity) {
         val nilai = tujuan
         tujuan = ""
         invoke.resolve(JSObject().apply { put("tujuan", nilai) })
+    }
+
+    /** Balasan sedang ditunggu: prosesor dijaga tetap menyala walau layarnya mati. */
+    @Command
+    fun jaga(invoke: Invoke) {
+        if (KopdarTahan.perlu(activity)) KopdarJadwal.jagaBalasan(activity)
+        invoke.resolve(JSObject())
     }
 
     @Command

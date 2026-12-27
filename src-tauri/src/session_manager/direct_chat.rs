@@ -1294,6 +1294,7 @@ impl SessionManager {
     raw_content: &str,
     attachments: Option<Vec<crate::protocol_client::DirectUploadAttachment>>,
   ) -> Result<ManagerSnapshot, String> {
+    crate::kopdar::jaga_menyala(app);
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     if !provider_id.is_cue()
       && !provider_id.is_hark()
@@ -3158,6 +3159,7 @@ impl SessionManager {
     raw_uuid: &str,
     msg_id: &str,
   ) -> Result<ManagerSnapshot, String> {
+    crate::kopdar::jaga_menyala(app);
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     if !provider_id.is_cue()
       && !provider_id.is_hark()

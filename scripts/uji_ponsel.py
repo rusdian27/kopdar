@@ -222,7 +222,42 @@ def ketikchat():
     sentuh("#view .sc [data-a=buka]"); sentuh("#ta"); periksa_ketik("26-chat")
 
 
-SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik), ("ketikchat", ketikchat))
+def tutup():
+    """Digeser dari daftar aplikasi dengan latar belakang aktif: prosesnya tetap hidup, dan Kopdar bisa dibuka lagi."""
+    inv = "window.__TAURI_INTERNALS__.invoke"
+    def geser():
+        sh("input keyevent 3"); time.sleep(2)
+        id_ = re.search(rf"Task\{{\S+ #(\d+)[^\n]*{re.escape(APP)}", sh("dumpsys activity activities"))
+        print("task", id_ and id_[1], sh(f"am stack remove {id_[1]}") if id_ else "TIDAK ADA")
+        time.sleep(6)
+        print("sisa layar:", sh(f"dumpsys activity activities | grep -c 'Hist.*{APP}'").strip())
+    def buka():
+        sh(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1"); time.sleep(15)
+    pid = lambda: sh(f"pidof {APP}").strip()
+    sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+    print("latar:", js(f"{inv}('kopdar_atur',{{latar:true}}).then(x=>x.latar)")); time.sleep(3)
+    print("grup terpotong:", js(f"{inv}('get_manager_state').then(s=>s.accounts.length+' akun')"))
+    awal = pid(); geser(); kini = pid()
+    print("@@KETIK" if awal and awal == kini else "@@RUSAK", "tutup: proses bertahan", awal, kini)
+    print("layanan:", sh(f"dumpsys activity services {APP} | grep -E 'ServiceRecord|isForeground' | head -4"))
+    s = js(f"{inv}('kopdar_ponsel',{{aksi:'status'}}).then(x=>JSON.stringify(x),e=>'GALAT '+e)")
+    print("@@KETIK" if s and "GALAT" not in s else "@@RUSAK", "tutup: jembatan Android", s)
+    jam = sh("date -d @$(($(date +%s)+120)) +%H:%M").strip()
+    print("jadwal", jam, js("""(async()=>{const I=__TAURI_INTERNALS__.invoke,s=await I('get_manager_state'),a=s.accounts.find(x=>x.providerId==='muse');
+      return JSON.stringify(await I('kopdar_otomasi_simpan',{jadwal:{id:'',prompt:'Uji tutup',jam:'%s',hari:[0,1,2,3,4,5,6],jenis:'direct',tujuan:a.uuid,aktif:true,susul:true}}).then(x=>x.otomasi.length,e=>'GALAT '+e))})()""" % jam))
+    time.sleep(150)
+    print("hasil otomasi:", js(f"{inv}('kopdar_muat').then(x=>JSON.stringify(x.otomasi))"))
+    buka(); baru = pid(); foto("30-buka-lagi")
+    isi = js("document.querySelector('#view')?.innerText.slice(0,120)")
+    print("@@KETIK" if baru and baru != kini and isi else "@@RUSAK", "tutup: dibuka lagi", kini, baru, repr(isi))
+    geser(); print("@@KETIK" if pid() == baru else "@@RUSAK", "tutup: kedua kali", baru, pid())
+    buka(); foto("31-buka-ketiga")
+    js(f"{inv}('kopdar_atur',{{latar:false}})"); time.sleep(3); geser()
+    print("tanpa latar, proses:", repr(pid()))
+    buka(); foto("32-tanpa-latar"); print("buka setelah mati:", repr(js("document.querySelector('#view')?.innerText.slice(0,60)")))
+
+
+SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik), ("ketikchat", ketikchat), ("tutup", tutup))
 PILIH = os.environ.get("LANGKAH", "").split()
 for n, f in SEMUA:
     if PILIH and n not in PILIH:
