@@ -202,6 +202,24 @@ pub fn rapikan_sebutan(teks: &str) -> String {
   hasil
 }
 
+/// Baris penutup yang ditulis Muse di mode estafet saat seluruh permintaan sudah selesai.
+pub const TANDA_SELESAI: &str = "[SELESAI]";
+
+/// Pisahkan isi jawaban dari baris penutup estafet. `true` berarti permintaan sudah selesai.
+pub fn pisah_selesai(teks: &str) -> (&str, bool) {
+  let rapi = teks.trim_end();
+  let baris = rapi.rfind('\n').map_or(rapi, |i| &rapi[i + 1..]);
+  if baris.trim().trim_matches(['*', '`', '_', '.']).eq_ignore_ascii_case(TANDA_SELESAI) {
+    return (rapi[..rapi.len() - baris.len()].trim_end(), true);
+  }
+  for akhir in [TANDA_SELESAI, "**[SELESAI]**", "`[SELESAI]`"] {
+    if let Some(isi) = rapi.strip_suffix(akhir) {
+      return (isi.trim_end(), true);
+    }
+  }
+  (teks, false)
+}
+
 /// Alasan kegagalan untuk disertakan dalam instruksi ke Muse. Rincian teknis dari backend tidak ikut dikirim.
 pub fn alasan_gagal(galat: &str) -> String {
   if galat.trim().is_empty() || galat.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {

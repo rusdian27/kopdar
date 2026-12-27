@@ -38,7 +38,7 @@ function namaAkun(a, i) { if (a.alias && !/[\u4e00-\u9fff]/.test(a.alias)) retur
 
 /* pesan */
 const BERJALAN = new Set(['queued', 'sending', 'streaming']);
-export const bersih = s => (s || '').replace(/@[「『]([^」』\n]{1,80})[」』]/g, '@$1').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+export const bersih = s => (s || '').replace(/@[「『]([^」』\n]{1,80})[」』]/g, '@$1').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\s*[*`_]*\[SELESAI\][*`_.]*\s*$/i, '').replace(/\n{3,}/g, '\n\n').trim();
 const jenis = f => f.kind === 'image' ? 'img' : f.kind === 'video' ? 'vid' : 'doc';
 const namaBerkas = f => f.name?.trim() || (f.kind === 'image' ? 'Gambar' : f.kind === 'video' ? 'Video' : 'Berkas');
 /* halaman web yang dibaca Muse, tersimpan oleh versi lama dengan judul halaman sebagai nama */
@@ -50,10 +50,12 @@ const labelIzin = x => LABEL_IZIN[x.decision?.trim().toLowerCase()] || teks(x.la
 export function pesanUI(m, oto) {
   const saya = m.role === 'user', jalan = BERJALAN.has(m.status), x = bersih(m.content);
   const o = { id: m.id, w: saya ? 'me' : m.sender?.uuid || '', sn: m.senderName, d: tgl(m.createdAtMs), t: pukul(m.createdAtMs), ms: m.createdAtMs, x, jln: jalan, q: m.replyToId || null };
-  if (jalan && !x && !m.media?.length) o.ty = true; else if (jalan) o.st = true;
+  /* balasan ditampilkan utuh setelah selesai, tanpa efek mengetik kata demi kata */
+  if (jalan) { o.ty = true; o.x = ''; }
+  else if (!saya && !x && /\[SELESAI\]/i.test(m.content || '')) o.x = 'Selesai.';
   if (!saya && (jalan || m.status === 'waiting_approval') && m.stageLabel) o.sl = teks(m.stageLabel, '');
   if (m.status === 'error' || m.status === 'needs_auth') o.er = teks(m.error, 'Balasan gagal diterima.') || 'Balasan gagal diterima.';
-  if (m.media?.length) { const l = mediaUI(m.media); if (l.length) o.m = l; }
+  if (m.media?.length && !jalan) { const l = mediaUI(m.media); if (l.length) o.m = l; }
   if (m.pendingApproval) { const p = m.pendingApproval; o.ap = { t: 'Muse meminta izin', p: teks(p.summary, 'Tindakan ini memerlukan persetujuan Anda.'), o: p.options.map(x => ({ ...x, label: labelIzin(x) })), i: p.inputMode || '', ph: p.inputPlaceholder ? teks(p.inputPlaceholder, '') : '' }; }
   if (m.noteActions?.length) o.ca = m.noteActions.filter(a => a.kind !== 'read' || a.status === 'error').map(a => ({ id: a.id, k: a.kind, s: a.status, n: a.title }));
   if (oto?.has(m.id)) o.oto = oto.get(m.id);
@@ -114,7 +116,7 @@ export function susun() {
     CH.push({ id: g.id, k: 'g', n: g.name, mb, mode: MODE_DARI[g.workflowMode] || 'paralel', hop: g.maxRelayHops ?? 2, kom: g.commander?.uuid && mb.includes(g.commander.uuid) ? g.commander.uuid : mb[0], lihat: g.crossMemberContext !== false, kb: g.sharedContext || '', asli: g, kunci, ms: isi(kunci, l), tj: g.activeTopicTitle || null, un: un[g.id] || 0, pin: sem.includes(g.id), tl: (g.archivedTopics || []).map(t => ({ id: t.id, t: teks(t.title, 'Topik lama'), kunci: kunciG(g.id, t.id), jml: t.messages.length + (s.historyStarts?.[kunciG(g.id, t.id)] || 0), d: tgl(t.updatedAtMs) })) });
   }
   /* di mode estafet, tunjukkan ke siapa tugas diteruskan */
-  for (const c of CH) if (c.k === 'g') c.ms.forEach((m, i) => { const n = c.ms[i + 1]; if (m.w !== 'me' && n?.tg === 'a2a_relay' && n.w && n.w !== m.w && !m.jln) m.to = n.w; });
+  for (const c of CH) if (c.k === 'g') c.ms.forEach((m, i) => { const n = c.ms[i + 1]; if (m.w !== 'me' && n?.tg === 'a2a_relay' && n.w && n.w !== m.w && !m.jln) { m.to = n.w; const rapi = t => t.replace(/[*`_.\s]/g, ''), b = m.x.split('\n'); if (b.length > 1 && rapi(b.at(-1)) === rapi('@' + D.AK[n.w]?.n)) m.x = b.slice(0, -1).join('\n').trim(); } });
   D.CH = CH; D.jobs = jobs;
   D.NOTE = (s.notes || []).map(n => Object.assign([n.title, n.content], { id: n.id, pinned: n.pinned, tags: n.tags || [], src: n.sourceLabel ? teks(n.sourceLabel, '') : null }));
   D.TPL = (s.promptTemplates || []).map(t => Object.assign([t.shortcut, t.content], { id: t.id, title: t.title }));

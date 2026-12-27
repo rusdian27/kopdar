@@ -1754,7 +1754,7 @@ impl SessionManager {
         (false, false) => "收到新回复",
       }.to_string();
     }
-    let rapi = crate::kopdar::rapikan_sebutan(trimmed);
+    let rapi = crate::kopdar::rapikan_sebutan(crate::kopdar::pisah_selesai(trimmed).0);
     let mut chars = rapi.chars();
     let head: String = chars.by_ref().take(80).collect();
     if chars.next().is_some() {

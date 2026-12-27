@@ -1977,7 +1977,7 @@ impl SessionManager {
         } else {
           (effective_target_members, auto_channels)
         };
-        let target_accounts = Self::resolve_group_dispatch_targets_locked(
+        let mut target_accounts = Self::resolve_group_dispatch_targets_locked(
           &mut locked,
           &group_id,
           &trimmed,
@@ -1997,6 +1997,10 @@ impl SessionManager {
         } else {
           locked.store.group_chats[g_idx].workflow_mode
         };
+        if workflow_mode == GroupWorkflowMode::A2aRelay {
+          // estafet selalu dimulai satu anggota: yang disebut pertama, atau anggota pertama
+          target_accounts.truncate(1);
+        }
         let valid_reply_to_id = reply_to_id
           .as_deref()
           .map(str::trim)
@@ -3763,7 +3767,7 @@ impl SessionManager {
         return None;
       }
     }
-    Some(crate::kopdar::rapikan_sebutan(s).chars().take(max_chars).collect())
+    Some(crate::kopdar::rapikan_sebutan(crate::kopdar::pisah_selesai(s).0).chars().take(max_chars).collect())
   }
 
   #[allow(clippy::too_many_arguments)]
@@ -3984,7 +3988,12 @@ impl SessionManager {
       .collect();
 
     let is_hark = member_key.provider_id.is_hark();
-    let stripped_question = Self::strip_routing_mentions(raw_user_content, &member_pairs);
+    let estafet = group.workflow_mode == GroupWorkflowMode::A2aRelay;
+    let stripped_question = if estafet {
+      Self::sebutan_jadi_nama(raw_user_content, &member_pairs)
+    } else {
+      Self::strip_routing_mentions(raw_user_content, &member_pairs)
+    };
     let clean_question = {
       #[cfg_attr(not(desktop), allow(unused_mut))]
       let mut q = if is_hark {
@@ -4113,7 +4122,7 @@ impl SessionManager {
 
     let mut mentioned_blocks: Vec<String> = Vec::new();
     let mut mentioned_msg_ids: HashSet<String> = HashSet::new();
-    if quoted_block.is_none() && group.cross_member_context && stage_clean.is_none() {
+    if quoted_block.is_none() && group.cross_member_context && stage_clean.is_none() && !(estafet && hop_depth > 0) {
       let q_lower = clean_question.to_lowercase();
       let mut candidates: Vec<(&AccountKey, String)> = member_pairs
         .iter()
@@ -4485,7 +4494,8 @@ impl SessionManager {
         .join(", ");
       if !other_names.is_empty() {
         let instruction = format!(
-          "Jika tugas perlu diteruskan atau dikembalikan ke anggota lain, tulis tanda berikut persis di akhir jawaban: {other_names}. Jika ada berkas, tangkapan layar, atau tautan yang dihasilkan, tulis di baris tersendiri: `Hasil: lokasi atau tautan`. Jangan menandai anggota lain jika Anda hanya mengonfirmasi, menunggu, atau tidak punya hasil baru."
+          "Tugas ini dikerjakan bergiliran bersama {other_names}. Kerjakan hanya bagian Anda pada giliran ini. Tutup jawaban dengan satu baris terakhir: tulis nama anggota berikutnya persis seperti tertulis di atas, termasuk tanda @, jika permintaan belum selesai, atau tulis {} jika seluruh permintaan sudah selesai. Jika ada berkas atau tautan yang dihasilkan, tulis di baris tersendiri sebelum baris penutup: `Hasil: lokasi atau tautan`.",
+          crate::kopdar::TANDA_SELESAI
         );
         user_sections.push(if is_hark { instruction } else { format!("[Cara meneruskan tugas]\n{instruction}") });
       }

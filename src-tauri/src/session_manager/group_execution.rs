@@ -2368,6 +2368,54 @@ impl SessionManager {
   }
 
   #[cfg_attr(not(desktop), allow(dead_code))]
+  /// Anggota yang mendapat giliran berikutnya di mode estafet.
+  /// Sebutan di baris terakhir didahulukan. Tanpa sebutan, giliran berputar sesuai urutan anggota
+  /// sampai Muse menulis `[SELESAI]` atau batas lompatan tercapai.
+  pub(super) fn giliran_berikutnya(
+    jawaban: &str,
+    pembicara: &AccountKey,
+    anggota: &[(AccountKey, String)],
+    sudah: &[AccountKey],
+    boleh_kembali: bool,
+  ) -> Option<AccountKey> {
+    let (isi, selesai) = crate::kopdar::pisah_selesai(jawaban);
+    if selesai || isi.trim().is_empty() {
+      return None;
+    }
+    let akhir = isi.trim().lines().last().unwrap_or_default();
+    for teks in [akhir, isi] {
+      let pilihan = Self::select_a2a_relay_targets(teks, pembicara, anggota, sudah, 1, boleh_kembali, MAX_GROUP_RELAY_HOPS + 1);
+      if let Some(tujuan) = pilihan.into_iter().next() {
+        return Some(tujuan);
+      }
+    }
+    let posisi = anggota.iter().position(|(k, _)| k == pembicara).map_or(0, |i| i + 1);
+    (0..anggota.len())
+      .map(|i| &anggota[(posisi + i) % anggota.len()].0)
+      .find(|k| *k != pembicara && (boleh_kembali || !sudah.contains(k)))
+      .cloned()
+  }
+
+  /// Instruksi untuk giliran berikutnya, lengkap dengan permintaan awal pengguna.
+  pub(super) fn build_a2a_turn_prompt(permintaan: &str, giliran: u8, batas: u8, lanjutan: &str) -> String {
+    let permintaan: String = permintaan.trim().chars().take(1500).collect();
+    if permintaan.is_empty() {
+      return lanjutan.to_string();
+    }
+    format!("Permintaan awal:\n{permintaan}\n\nIni giliran ke-{giliran} dari paling banyak {batas}.\n\n{lanjutan}")
+  }
+
+  /// Sebutan `@Nama` menjadi `Nama`, supaya kalimat pengguna tetap utuh saat dikirim ke Muse.
+  pub(super) fn sebutan_jadi_nama(teks: &str, anggota: &[(AccountKey, String)]) -> String {
+    let mut nama: Vec<&str> = anggota.iter().map(|(_, n)| n.trim()).filter(|n| !n.is_empty()).collect();
+    nama.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    let mut hasil = crate::kopdar::rapikan_sebutan(teks);
+    for n in nama {
+      hasil = hasil.replace(&format!("@{n}"), n);
+    }
+    hasil
+  }
+
   pub(super) fn select_a2a_relay_targets(
     reply_text: &str,
     speaker: &AccountKey,
@@ -2383,7 +2431,7 @@ impl SessionManager {
     } else {
       mentioned
     };
-    let revisit_cap = max_revisits.clamp(1, 10) as usize;
+    let revisit_cap = max_revisits.clamp(1, MAX_GROUP_RELAY_HOPS + 1) as usize;
     candidates
       .into_iter()
       .filter(|k| {
@@ -2848,7 +2896,7 @@ impl SessionManager {
     let stage_hint = if let Some(instr) = task_instruction.filter(|s| !s.trim().is_empty()) {
       Some(instr)
     } else if hop_depth > 0 {
-      Some(format!("A2A 接力第 {hop_depth} 跳"))
+      Some("Lanjutkan pekerjaan dari giliran sebelumnya. Jangan mengulang bagian yang sudah selesai.".to_string())
     } else {
       None
     };
@@ -3077,6 +3125,20 @@ impl SessionManager {
 
         let explicit_targets = if reply_text.trim().is_empty() {
           Vec::new()
+        } else if active_tpl.is_none() {
+          // satu giliran pada satu waktu: cabang yang lain masih berjalan, jadi rantai ini berhenti di sini
+          let cabang_lain = locked.store.group_chats[g_idx].messages.iter().any(|m| {
+            m.id != msg_id
+              && m.task.as_ref().is_some_and(|t| t.user_msg_id == user_msg_id)
+              && matches!(m.status, GroupReplyStatus::Queued | GroupReplyStatus::Sending | GroupReplyStatus::Streaming)
+          });
+          if cabang_lain {
+            Vec::new()
+          } else {
+            Self::giliran_berikutnya(&reply_text, &actual_key, &eligible_members, &visited, allow_return)
+              .into_iter()
+              .collect()
+          }
         } else {
           Self::select_a2a_relay_targets(
             &reply_text,
@@ -3304,10 +3366,21 @@ impl SessionManager {
           .map(|s| s.1.clone())
           .unwrap_or_else(|| format!("A2A 接力 #{next_hop}"));
 
-        let relay_prompt = Self::build_a2a_relay_prompt(
-          &speaker_alias,
-          &reply_text,
-          &extracted_deliverables,
+        let permintaan = locked.store.group_chats[g_idx]
+          .messages
+          .iter()
+          .find(|m| m.id == user_msg_id)
+          .map(|m| Self::sebutan_jadi_nama(&m.content, &eligible_members))
+          .unwrap_or_default();
+        let relay_prompt = Self::build_a2a_turn_prompt(
+          &permintaan,
+          next_hop + 1,
+          effective_max_hops + 1,
+          &Self::build_a2a_relay_prompt(
+            &speaker_alias,
+            crate::kopdar::pisah_selesai(&reply_text).0,
+            &extracted_deliverables,
+          ),
         );
         let mut spawned = Vec::with_capacity(next_targets.len());
         let previous_len = locked.store.group_chats[g_idx].messages.len();

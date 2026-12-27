@@ -2622,6 +2622,38 @@
     );
   }
 
+  /// Berhitung 1 sampai 10 bergantian: jawaban pendek tanpa sebutan pun tetap diteruskan.
+  #[test]
+  fn estafet_berputar_sampai_selesai() {
+    let k = |n: u8| AccountKey { provider_id: ProviderId::muse(), uuid: format!("00000000-0000-4000-8000-00000000000{n}") };
+    let anggota = vec![(k(1), "mutse".to_string()), (k(2), "support".to_string()), (k(3), "kreator".to_string())];
+    for jumlah in [2usize, 3] {
+      let anggota = &anggota[..jumlah];
+      let (mut kini, mut sudah, mut urutan) = (k(1), Vec::new(), Vec::new());
+      for angka in 1..=10 {
+        sudah.push(kini.clone());
+        urutan.push(kini.uuid.clone());
+        let jawaban = if angka == 10 { "10\n\n[SELESAI]".to_string() } else { angka.to_string() };
+        match SessionManager::giliran_berikutnya(&jawaban, &kini, anggota, &sudah, true) {
+          Some(b) => kini = b,
+          None => break,
+        }
+      }
+      assert_eq!(urutan.len(), 10);
+      assert!((0..10).all(|i| urutan[i] == anggota[i % jumlah].0.uuid));
+    }
+    let pilih = |t: &str| SessionManager::giliran_berikutnya(t, &k(1), &anggota, &[k(1)], true);
+    assert_eq!(pilih("Draf dari @support sudah saya baca.\n@kreator"), Some(k(3)));
+    assert_eq!(pilih("Rampung.\n**[SELESAI]**"), None);
+    assert_eq!(pilih("Tugas ini selesai sebagian"), Some(k(2)));
+    assert_eq!(SessionManager::giliran_berikutnya("1", &k(1), &anggota[..1], &[k(1)], true), None);
+    assert_eq!(crate::kopdar::pisah_selesai("10 [SELESAI]\n"), ("10", true));
+    assert_eq!(SessionManager::sebutan_jadi_nama("mulai dari @mutse", &anggota), "mulai dari mutse");
+    let p = SessionManager::build_a2a_turn_prompt("hitung 1-10", 2, 11, &SessionManager::build_a2a_relay_prompt("mutse", "1", &[]));
+    assert!(p.contains("hitung 1-10") && p.contains("mutse:\n1"));
+    tanpa_mandarin("giliran", &p);
+  }
+
   /// Semua teks yang dikirim ke Muse harus berbahasa Indonesia, dan chat pribadi dikirim apa adanya.
   #[tokio::test]
   async fn teks_untuk_muse_tanpa_mandarin() {
