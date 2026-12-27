@@ -624,6 +624,10 @@ async fn post_muse_sub_action(
   cookie_header: &str,
   action_id: &str,
 ) -> Option<(Option<String>, Option<u8>, QuotaDetail)> {
+  parse_muse_subscription_response(&isi_langganan(client, cookie_header, action_id).await?)
+}
+
+async fn isi_langganan(client: &reqwest::Client, cookie_header: &str, action_id: &str) -> Option<String> {
   let mut h = muse_headers(cookie_header);
   h.insert(
     reqwest::header::ACCEPT,
@@ -646,8 +650,7 @@ async fn post_muse_sub_action(
   if !resp.status().is_success() {
     return None;
   }
-  let body = resp.text().await.ok()?;
-  parse_muse_subscription_response(&body)
+  resp.text().await.ok()
 }
 
 pub async fn fetch_account_status(
@@ -752,13 +755,64 @@ fn baca_token(isi: &str) -> Option<Value> {
     .filter(|v| v.get("token").and_then(|t| t.as_str()).is_some_and(|t| !t.is_empty()))
 }
 
-/// Id komputer awan milik akun. Tetap sama walau akunnya masuk dari sesi lain.
-pub async fn vm_akun(proxy_url: Option<&url::Url>, cookie_header: &str) -> Option<String> {
-  let client = build_protocol_http_client(proxy_url, 30).ok()?;
-  match get_cached_or_fetch_creds(&client, cookie_header, proxy_url, false).await {
-    ProtocolOutcome::Ok(c) => Some(c.vm_id),
-    _ => None,
+/// Nilai teks setelah kunci JSON, juga di dalam teks yang tanda kutipnya diberi garis miring.
+fn nilai_kunci<'a>(isi: &'a str, kunci: &str) -> Vec<&'a str> {
+  isi
+    .match_indices(kunci)
+    .filter(|(i, _)| isi[..*i].ends_with('"'))
+    .filter_map(|(i, k)| {
+      let s = isi[i + k.len()..].trim_start_matches('\\').strip_prefix('"')?.trim_start().strip_prefix(':')?;
+      Some(s.trim_start().trim_start_matches(['\\', '"']))
+    })
+    .collect()
+}
+
+/// Email pemilik akun dari halaman Muse. Kosong jika halamannya memuat lebih dari satu email, karena pemiliknya tidak pasti.
+fn email_pemilik(html: &str) -> Option<String> {
+  let mut ada = std::collections::BTreeSet::new();
+  for kunci in ["email", "user_email", "userEmail", "contact_email", "contactEmail", "primary_email", "primaryEmail",
+    "email_address", "emailAddress", "login_email", "loginEmail", "account_email", "accountEmail", "verified_email", "verifiedEmail"] {
+    for v in nilai_kunci(html, kunci) {
+      let e: String = v.chars().take_while(|c| c.is_ascii_alphanumeric() || "._%+-@".contains(*c)).collect::<String>().to_lowercase();
+      let Some((nama, domain)) = e.split_once('@') else { continue };
+      let milik_meta = ["meta.com", "muse.ai", "fb.com", "facebook.com"].iter().any(|d| domain == *d || domain.ends_with(&format!(".{d}")));
+      if !nama.is_empty() && domain.contains('.') && !milik_meta {
+        ada.insert(e);
+      }
+    }
   }
+  if ada.len() == 1 { ada.pop_first() } else { None }
+}
+
+/// Waktu kuota diatur ulang dalam detik. Waktu yang bulat per jam diabaikan karena bisa kebetulan sama di akun lain.
+fn waktu_reset(isi: &str) -> Option<u64> {
+  ["resetsAt", "resets_at"]
+    .iter()
+    .flat_map(|k| nilai_kunci(isi, k))
+    .filter_map(|v| v.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u64>().ok())
+    .map(|t| if t > 100_000_000_000 { t / 1000 } else { t })
+    .find(|t| *t > 1_000_000_000 && t % 3600 != 0)
+}
+
+/// Kumpulkan tanda pengenal akun yang tetap sama walau akunnya masuk dari sesi lain atau namanya diganti.
+pub async fn kenali_akun(proxy_url: Option<&url::Url>, cookie_header: &str) -> crate::kopdar::Penanda {
+  let Ok(client) = build_protocol_http_client(proxy_url, 30) else { return Default::default() };
+  let halaman = async {
+    let r = client.get(format!("{MUSE_ORIGIN}/")).headers(muse_headers(cookie_header)).timeout(Duration::from_secs(15)).send().await.ok()?;
+    email_pemilik(&r.text().await.ok()?)
+  };
+  let vm = async {
+    match get_cached_or_fetch_creds(&client, cookie_header, proxy_url, false).await {
+      ProtocolOutcome::Ok(c) => Some(c.vm_id),
+      _ => None,
+    }
+  };
+  let kuota = async {
+    let id = MUSE_SUB_ACTION_ID.get().and_then(|m| m.lock().ok()?.clone()).unwrap_or_else(|| DEFAULT_MUSE_SUB_ACTION_ID.to_string());
+    waktu_reset(&isi_langganan(&client, cookie_header, &id).await?)
+  };
+  let (email, vm, reset) = tokio::join!(halaman, vm, kuota);
+  crate::kopdar::Penanda { email, vm, reset, dicek: true }
 }
 
 pub async fn fetch_gateway_creds(
@@ -6107,6 +6161,17 @@ where
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn email_dan_waktu_reset_terbaca_dari_halaman() {
+    let h = r#"self.__next_f.push([1,"{\"user\":{\"email\":\"Support@pvent.jp\",\"x\":1}}"]) "contactEmail": "support@pvent.jp" "email":"help@meta.com" "#;
+    assert_eq!(email_pemilik(h).as_deref(), Some("support@pvent.jp"));
+    assert_eq!(email_pemilik(r#""email":"a@b.jp","email":"c@d.jp""#), None);
+    assert_eq!(email_pemilik("hubungi a@b.jp"), None);
+    assert_eq!(waktu_reset(r#"1:{"usage":{"percentUsed":75,"resetsAt":1798416123}}"#), Some(1798416123));
+    assert_eq!(waktu_reset(r#"{"resetsAt":1798416123456}"#), Some(1798416123));
+    assert_eq!(waktu_reset(r#"{"resetsAt":1798416000}"#), None);
+  }
 
   #[test]
   fn akses_dipakai_bersama_hanya_untuk_komputer_yang_sama() {

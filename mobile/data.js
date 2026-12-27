@@ -96,7 +96,7 @@ function hitungBaru(id, pesan, dikenal) {
 const kenal = {};
 
 /* email menentukan jika keduanya diketahui. Jika tidak, komputer awan Muse yang dipakai, karena setiap akun punya satu */
-const akunSama = (a, b) => !!a && !!b && (a.email && b.email ? a.email === b.email : !!a.vm && a.vm === b.vm);
+const akunSama = (a, b) => !!a && !!b && (a.email && b.email ? a.email === b.email : (!!a.vm && a.vm === b.vm) || (!!a.reset && a.reset === b.reset));
 /* susun ulang semua data dari snapshot terakhir */
 let sem = lokal.get('sem', []);
 export function sematkan(id) { sem = sem.includes(id) ? sem.filter(x => x !== id) : [...sem, id]; lokal.set('sem', sem); susun(); }

@@ -3461,7 +3461,7 @@ impl SessionManager {
         };
         let _ = switch_seq;
         if pid.is_muse() && !identity.is_empty() {
-          crate::kopdar::catat_penanda(app, &norm_uuid, Some(&identity), None);
+          crate::kopdar::catat_penanda(app, &norm_uuid, &crate::kopdar::Penanda { email: Some(identity.clone()), ..Default::default() });
         }
         let parsed_detail = quota_detail_json
           .as_deref()

@@ -552,6 +552,29 @@ impl SessionManager {
     Self::build_muse_direct_prompt(messages, latest_user_content)
   }
 
+  /// Akun Muse yang sedang masuk, beserta nama tampilannya.
+  pub async fn akun_muse_aktif(&self) -> Vec<(AccountKey, String)> {
+    let locked = self.inner.lock().await;
+    let masuk = |a: &&crate::storage::AccountRecord| a.provider_id.is_muse() && a.auth_state != AuthState::LoggedOut;
+    locked.store.accounts.iter().filter(masuk)
+      .map(|a| (AccountKey { provider_id: a.provider_id.clone(), uuid: a.uuid.clone() }, a.alias.clone())).collect()
+  }
+
+  /// Baca tanda pengenal akun dari Muse, lalu simpan.
+  pub async fn kenali_akun_muse(&self, app: &AppHandle, key: &AccountKey) {
+    let proxy = {
+      let locked = self.inner.lock().await;
+      let Some(acc) = locked.store.accounts.iter().find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid) else { return };
+      let Ok(proxy) = Self::resolve_account_effective_proxy(&locked.store, acc) else { return };
+      proxy
+    };
+    let Ok(cookie) = self.read_protocol_cookie_header_for_key(app, key).await else { return };
+    if !cookie.trim().is_empty() {
+      let tanda = crate::protocol_muse::kenali_akun(proxy.as_ref(), &cookie).await;
+      crate::kopdar::catat_penanda(app, &key.uuid, &tanda);
+    }
+  }
+
   pub async fn refresh_lightweight_account_status(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -639,16 +662,12 @@ impl SessionManager {
         crate::protocol_client::ProtocolOutcome::NeedsApproval { .. } => Ok(self.get_snapshot().await),
       }
     } else if key.provider_id.is_muse() {
+      if crate::kopdar::perlu_dikenali(&key.uuid) {
+        let (mgr, app, key) = (Arc::clone(self), app.clone(), key.clone());
+        tauri::async_runtime::spawn(async move { mgr.kenali_akun_muse(&app, &key).await });
+      }
       match crate::protocol_muse::fetch_account_status(proxy_url.as_ref(), &cookie_header).await {
         crate::protocol_client::ProtocolOutcome::Ok(st) => {
-          if crate::kopdar::perlu_vm(&key.uuid) {
-            let (app, uuid, proxy, cookie) = (app.clone(), key.uuid.clone(), proxy_url.clone(), cookie_header.clone());
-            tauri::async_runtime::spawn(async move {
-              if let Some(vm) = crate::protocol_muse::vm_akun(proxy.as_ref(), &cookie).await {
-                crate::kopdar::catat_penanda(&app, &uuid, None, Some(&vm));
-              }
-            });
-          }
           let _ = self
             .apply_detected_metadata(
               app,

@@ -12,6 +12,7 @@ const APP_COMMANDS: &[&str] = &[
   "kopdar_topik_buka",
   "kopdar_topik_hapus",
   "kopdar_ponsel",
+  "kopdar_cek_akun",
   "get_manager_state",
   "select_provider",
   "add_account",

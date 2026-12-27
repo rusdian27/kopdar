@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-cek-akun"
+description = "Enables the kopdar_cek_akun command without any pre-configured scope."
+commands.allow = ["kopdar_cek_akun"]
+
+[[permission]]
+identifier = "deny-kopdar-cek-akun"
+description = "Denies the kopdar_cek_akun command without any pre-configured scope."
+commands.deny = ["kopdar_cek_akun"]

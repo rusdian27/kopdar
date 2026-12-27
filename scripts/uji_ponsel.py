@@ -246,6 +246,8 @@ def tutup():
     lulus = lambda ok, *a: print("@@KETIK LULUS" if ok else "@@RUSAK", "tutup:", *a)
     sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
     print("latar:", js(f"{inv}('kopdar_atur',{{latar:true}}).then(x=>x.latar)")); time.sleep(3)
+    cek = js(f"{inv}('kopdar_cek_akun',{{uuid:'x'}}).then(x=>JSON.stringify(x),e=>'GALAT '+e)")
+    lulus(cek == "null", "pemeriksaan akun ganda diizinkan", cek)
     sh("input keyevent 3"); time.sleep(4); periksa("Home")
     buka()
     jam = sh("date -d @$(($(date +%s)+150)) +%H:%M").strip()

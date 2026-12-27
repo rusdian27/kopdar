@@ -3259,6 +3259,7 @@ pub fn run() {
       kopdar::kopdar_topik_buka,
       kopdar::kopdar_topik_hapus,
       kopdar::kopdar_ponsel,
+      kopdar::kopdar_cek_akun,
       get_manager_state,
       select_provider,
       add_account,

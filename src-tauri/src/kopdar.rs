@@ -111,6 +111,21 @@ pub struct Penanda {
   /// Id komputer awan milik akun di Muse.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub vm: Option<String>,
+  /// Waktu kuota mingguan diatur ulang, dalam detik.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub reset: Option<u64>,
+  #[serde(default)]
+  pub dicek: bool,
+}
+
+impl Penanda {
+  /// Email menentukan jika keduanya diketahui.
+  pub fn sama(&self, lain: &Penanda) -> bool {
+    match (&self.email, &lain.email) {
+      (Some(a), Some(b)) => a == b,
+      _ => (self.vm.is_some() && self.vm == lain.vm) || (self.reset.is_some() && self.reset == lain.reset),
+    }
+  }
 }
 
 impl Default for Simpanan {
@@ -451,22 +466,25 @@ fn catat(id: &str, slot: Option<String>, status: Status, pesan: Option<String>) 
 }
 
 /// Catat email dan komputer awan sebuah akun. Email yang berbeda berarti akunnya sudah diganti, jadi catatan lama dibuang.
-fn gabung_penanda(p: &mut Penanda, email: Option<&str>, vm: Option<&str>) {
-  if let Some(e) = email.map(|e| e.trim().to_lowercase()).filter(|e| e.contains('@') && !e.contains(char::is_whitespace)) {
+fn gabung_penanda(p: &mut Penanda, baru: &Penanda) {
+  if let Some(e) = baru.email.as_deref().map(|e| e.trim().to_lowercase()).filter(|e| e.contains('@') && !e.contains(char::is_whitespace)) {
     if p.email.as_ref().is_some_and(|lama| *lama != e) {
       p.vm = None;
+      p.reset = None;
     }
     p.email = Some(e);
   }
-  if let Some(v) = vm.map(str::trim).filter(|v| !v.is_empty()) {
+  p.reset = baru.reset.or(p.reset);
+  p.dicek |= baru.dicek;
+  if let Some(v) = baru.vm.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
     p.vm = Some(v.to_string());
   }
 }
 
-pub fn catat_penanda(app: &AppHandle, uuid: &str, email: Option<&str>, vm: Option<&str>) {
+pub fn catat_penanda(app: &AppHandle, uuid: &str, tambahan: &Penanda) {
   let lama = simpanan().penanda.get(uuid).cloned().unwrap_or_default();
   let mut baru = lama.clone();
-  gabung_penanda(&mut baru, email, vm);
+  gabung_penanda(&mut baru, tambahan);
   if baru == lama {
     return;
   }
@@ -482,8 +500,15 @@ pub fn hapus_penanda(app: &AppHandle, uuid: &str) {
   }
 }
 
-pub fn perlu_vm(uuid: &str) -> bool {
-  simpanan().penanda.get(uuid).is_none_or(|p| p.vm.is_none())
+pub fn perlu_dikenali(uuid: &str) -> bool {
+  simpanan().penanda.get(uuid).is_none_or(|p| !p.dicek || p.vm.is_none())
+}
+
+/// Akun lain yang ternyata akun Muse yang sama dengan `uuid`, dari catatan yang sudah ada.
+fn kembaran(uuid: &str, lain: &[String]) -> Option<String> {
+  let semua = simpanan().penanda;
+  let ini = semua.get(uuid)?;
+  lain.iter().find(|u| u.as_str() != uuid && semua.get(*u).is_some_and(|p| p.sama(ini))).cloned()
 }
 
 fn status(hasil: Hasil, alasan: Option<String>) -> Status {
@@ -856,6 +881,37 @@ pub async fn kopdar_cari(mgr: State<'_, Arc<SessionManager>>, webview: tauri::We
   .map_err(|e| e.to_string())?
 }
 
+/// Periksa apakah akun yang baru masuk sudah ada di Kopdar dengan nama lain. Mengembalikan UUID akun yang lebih dulu ada.
+#[tauri::command]
+pub async fn kopdar_cek_akun(app: AppHandle, mgr: State<'_, Arc<SessionManager>>, webview: tauri::Webview, uuid: String) -> Result<Option<String>, String> {
+  hanya_utama(&webview)?;
+  let akun = mgr.akun_muse_aktif().await;
+  for (key, nama) in &akun {
+    // nama yang masih berupa email berasal dari Muse, belum diganti pengguna
+    if nama.contains('@') && simpanan().penanda.get(&key.uuid).is_none_or(|p| p.email.is_none()) {
+      catat_penanda(&app, &key.uuid, &Penanda { email: Some(nama.clone()), ..Default::default() });
+    }
+  }
+  let lain: Vec<String> = akun.iter().map(|(k, _)| k.uuid.clone()).filter(|u| *u != uuid).collect();
+  if let Some(k) = kembaran(&uuid, &lain) {
+    return Ok(Some(k));
+  }
+  let periksa = akun.into_iter().filter(|(k, _)| k.uuid == uuid || perlu_dikenali(&k.uuid)).map(|(key, _)| {
+    let (app, mgr) = (app.clone(), Arc::clone(&mgr));
+    tauri::async_runtime::spawn(async move { mgr.kenali_akun_muse(&app, &key).await })
+  });
+  let mut tugas: Vec<_> = periksa.collect();
+  let batas = tokio::time::Instant::now() + Duration::from_secs(45);
+  while !tugas.is_empty() && tokio::time::Instant::now() < batas {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    tugas.retain(|t| !t.inner().is_finished());
+    if let Some(k) = kembaran(&uuid, &lain) {
+      return Ok(Some(k));
+    }
+  }
+  Ok(kembaran(&uuid, &lain))
+}
+
 #[tauri::command]
 pub async fn kopdar_galeri(mgr: State<'_, Arc<SessionManager>>, webview: tauri::Webview) -> Result<Vec<Temuan>, String> {
   hanya_utama(&webview)?;
@@ -968,13 +1024,21 @@ mod tests {
   #[test]
   fn penanda_akun_bertahan_dan_diganti_saat_email_berbeda() {
     let mut p = Penanda::default();
-    gabung_penanda(&mut p, None, Some("vm-1"));
-    gabung_penanda(&mut p, Some(" Support@Pvent.jp "), None);
-    assert_eq!(p, Penanda { email: Some("support@pvent.jp".into()), vm: Some("vm-1".into()) });
-    gabung_penanda(&mut p, Some("Rusdi"), Some(" "));
-    assert_eq!(p.email.as_deref(), Some("support@pvent.jp"));
-    gabung_penanda(&mut p, Some("lain@pvent.jp"), None);
-    assert_eq!(p, Penanda { email: Some("lain@pvent.jp".into()), vm: None });
+    let t = |email: &str, vm: &str| Penanda {
+      email: (!email.is_empty()).then(|| email.to_string()), vm: (!vm.is_empty()).then(|| vm.to_string()), ..Default::default()
+    };
+    gabung_penanda(&mut p, &t("", "vm-1"));
+    gabung_penanda(&mut p, &t(" Support@Pvent.jp ", ""));
+    assert_eq!(p, t("support@pvent.jp", "vm-1"));
+    gabung_penanda(&mut p, &t("Rusdi", " "));
+    assert_eq!(p, t("support@pvent.jp", "vm-1"));
+    gabung_penanda(&mut p, &t("lain@pvent.jp", ""));
+    assert_eq!(p, t("lain@pvent.jp", ""));
+    // email berbeda tidak pernah dianggap sama, dan catatan kosong tidak cocok dengan apa pun
+    assert!(!t("a@b.jp", "vm").sama(&t("c@d.jp", "vm")));
+    assert!(t("a@b.jp", "vm").sama(&t("", "vm")));
+    assert!(!t("", "").sama(&t("", "")));
+    assert!(Penanda { reset: Some(7), ..Default::default() }.sama(&Penanda { reset: Some(7), ..t("a@b.jp", "v") }));
     // simpanan dari versi lama belum punya penanda
     assert!(serde_json::from_str::<Simpanan>("{}").unwrap().penanda.is_empty());
   }
