@@ -95,6 +95,8 @@ function hitungBaru(id, pesan, dikenal) {
 }
 const kenal = {};
 
+/* email menentukan jika keduanya diketahui. Jika tidak, komputer awan Muse yang dipakai, karena setiap akun punya satu */
+const akunSama = (a, b) => !!a && !!b && (a.email && b.email ? a.email === b.email : !!a.vm && a.vm === b.vm);
 /* susun ulang semua data dari snapshot terakhir */
 let sem = lokal.get('sem', []);
 export function sematkan(id) { sem = sem.includes(id) ? sem.filter(x => x !== id) : [...sem, id]; lokal.set('sem', sem); susun(); }
@@ -103,6 +105,8 @@ export function susun() {
   const akun = s.accounts.filter(a => a.providerId === 'muse');
   D.AK = Object.fromEntries(akun.map((a, i) => { const n = namaAkun(a, i), k = kuota(a), keluar = a.authState === 'logged_out';
     return [a.uuid, { id: a.uuid, k: WARNA[i % 3], n, i: inisial(n), foto: a.avatarUrl?.startsWith('data:image/') ? a.avatarUrl : '', st: keluar ? 'habis' : k.habis ? 'limit' : 'ok', q: k.q, r: k.r, baru: keluar && !(s.cueDirectChats || []).some(c => c.accountUuid === a.uuid), oto: a.autoAlias }]; }));
+  /* akun Muse yang masuk dua kali: yang belakangan menunjuk ke yang lebih dulu ada */
+  akun.forEach((a, i) => { const t = D.TANDA?.[a.uuid]; const asal = t && akun.slice(0, i).find(b => akunSama(t, D.TANDA[b.uuid])); if (asal) D.AK[a.uuid].sama = asal.uuid; });
   const oto = new Map(D.OTO.flatMap(o => (o.pesan || []).map(id => [id, o.jam.replace(':', '.')])));
   const jobs = {}, isi = (kunci, l) => [...(lama[kunci] || []).filter(m => !l.some(x => x.id === m.id)), ...l].map(m => pesanUI(m, oto));
   const kerja = (id, l, or) => { const j = l.filter(m => m.role !== 'user' && BERJALAN.has(m.status)); if (j.length) jobs[id] = { or, on: [...new Set(j.filter(m => m.status !== 'queued').map(m => m.sender?.uuid).filter(Boolean))], h: Math.max(1, ...j.map(m => m.hopDepth || 1)), ids: j.map(m => m.id) }; if (jobs[id] && !jobs[id].on.length) jobs[id].on = [j[0].sender?.uuid].filter(Boolean); };
@@ -135,7 +139,7 @@ export function terima(s) { if (!s?.accounts) return false; D.snap = s; susun();
 const HASIL = { terkirim: 'Terkirim', gagal: 'Tidak terkirim', terlewat: 'Terlewat', menunggu: 'Menunggu' };
 export function terimaKopdar(k) {
   if (!k) return;
-  Object.assign(D, { nada: k.nada, nadaNama: k.nadaNama || '', latar: !!k.latar, statusAkun: k.statusAkun !== false });
+  Object.assign(D, { nada: k.nada, nadaNama: k.nadaNama || '', latar: !!k.latar, statusAkun: k.statusAkun !== false, TANDA: k.penanda || {} });
   if (k.versi) { D.versi = k.versi; D.android = k.android; }
   D.OTO = (k.otomasi || []).map(o => { const s = o.status, alasan = s?.alasan ? teks(s.alasan, '') : ''; return { id: o.id, p: o.prompt, jam: o.jam, h: o.hari, ke: o.tujuan, jenis: o.jenis, susul: o.susul, on: o.aktif, pesan: o.pesan || [], bad: s ? s.hasil !== 'terkirim' : false, st: s ? s.hasil === 'menunggu' ? alasan || 'Menunggu' : `${HASIL[s.hasil]} ${tgl(s.waktuMs).toLowerCase()} ${pukul(s.waktuMs)}${alasan ? ': ' + alasan[0].toLowerCase() + alasan.slice(1) : ''}` : '' }; });
   susun();

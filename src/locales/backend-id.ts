@@ -356,7 +356,7 @@ export const BACKEND_EXACT_ID: Readonly<Record<string, string>> = {
   "缺少 Muse 登录 Cookie": "Cookie masuk Muse tidak ada",
   "初始化 Muse 协议客户端失败": "Gagal menyiapkan klien protokol Muse",
   "Muse 鉴权响应解析失败": "Respons autentikasi Muse tidak dapat dibaca",
-  "Muse token JSON 无效": "JSON token Muse tidak valid",
+  "Muse token JSON 无效": "Muse belum siap menjawab. Coba lagi sebentar.",
   "Muse 缺少 gateway auth_token": "auth_token gateway Muse tidak ada",
   "机密 VM (CVM) 需网页端证明，自动回退 WebView": "VM rahasia (CVM) memerlukan verifikasi web, beralih otomatis ke WebView",
   "Muse Noise 连接已关闭": "Koneksi Noise Muse sudah tertutup",

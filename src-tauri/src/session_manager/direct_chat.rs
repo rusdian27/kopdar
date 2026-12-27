@@ -641,6 +641,14 @@ impl SessionManager {
     } else if key.provider_id.is_muse() {
       match crate::protocol_muse::fetch_account_status(proxy_url.as_ref(), &cookie_header).await {
         crate::protocol_client::ProtocolOutcome::Ok(st) => {
+          if crate::kopdar::perlu_vm(&key.uuid) {
+            let (app, uuid, proxy, cookie) = (app.clone(), key.uuid.clone(), proxy_url.clone(), cookie_header.clone());
+            tauri::async_runtime::spawn(async move {
+              if let Some(vm) = crate::protocol_muse::vm_akun(proxy.as_ref(), &cookie).await {
+                crate::kopdar::catat_penanda(&app, &uuid, None, Some(&vm));
+              }
+            });
+          }
           let _ = self
             .apply_detected_metadata(
               app,

@@ -2290,6 +2290,7 @@ impl SessionManager {
       self.cancel_dot_watchers_for_account(&uuid);
     }
     self.invalidate_windows_protocol_cookie_cache(&key);
+    crate::kopdar::hapus_penanda(app, &uuid);
     Self::clear_translate_thread_cache_for_account(&provider_id, &uuid);
 
     let (closed_desktop_view, removed_via_relay, profile_dir_for_dot) = {

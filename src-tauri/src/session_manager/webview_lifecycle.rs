@@ -3460,6 +3460,9 @@ impl SessionManager {
           return;
         };
         let _ = switch_seq;
+        if pid.is_muse() && !identity.is_empty() {
+          crate::kopdar::catat_penanda(app, &norm_uuid, Some(&identity), None);
+        }
         let parsed_detail = quota_detail_json
           .as_deref()
           .and_then(|s| serde_json::from_str::<QuotaDetail>(s).ok());
@@ -4659,6 +4662,7 @@ impl SessionManager {
     key: AccountKey,
     view_instance_id: u64,
   ) {
+    crate::kopdar::hapus_penanda(app, &key.uuid);
     self.invalidate_windows_protocol_cookie_cache(&base_account_key(&key));
     if key.provider_id.is_cue() {
       self.stop_cue_realtime_listener(&key.uuid);

@@ -1,7 +1,7 @@
 //! Fitur khusus Kopdar: otomasi terjadwal, nada notifikasi, galeri, dan pencarian seluruh riwayat.
 //! Data disimpan terpisah di `kopdar.json` supaya basis data akun tidak ikut berubah.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -98,13 +98,26 @@ pub struct Simpanan {
   pub latar: bool,
   #[serde(default)]
   pub otomasi: Vec<Jadwal>,
+  /// Berdasarkan UUID akun.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub penanda: BTreeMap<String, Penanda>,
+}
+
+/// Tanda pengenal akun Muse yang tidak ikut berubah saat namanya diganti, untuk mengenali akun yang masuk dua kali.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Penanda {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub email: Option<String>,
+  /// Id komputer awan milik akun di Muse.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub vm: Option<String>,
 }
 
 impl Default for Simpanan {
   fn default() -> Self {
     Self {
       nada: nada_bawaan(), nada_nama: None, nada_berkas: None, status_akun: true, latar: false,
-      otomasi: Vec::new(),
+      otomasi: Vec::new(), penanda: BTreeMap::new(),
     }
   }
 }
@@ -435,6 +448,42 @@ fn catat(id: &str, slot: Option<String>, status: Status, pesan: Option<String>) 
   if let Err(e) = hasil {
     eprintln!("otomasi: {e}");
   }
+}
+
+/// Catat email dan komputer awan sebuah akun. Email yang berbeda berarti akunnya sudah diganti, jadi catatan lama dibuang.
+fn gabung_penanda(p: &mut Penanda, email: Option<&str>, vm: Option<&str>) {
+  if let Some(e) = email.map(|e| e.trim().to_lowercase()).filter(|e| e.contains('@') && !e.contains(char::is_whitespace)) {
+    if p.email.as_ref().is_some_and(|lama| *lama != e) {
+      p.vm = None;
+    }
+    p.email = Some(e);
+  }
+  if let Some(v) = vm.map(str::trim).filter(|v| !v.is_empty()) {
+    p.vm = Some(v.to_string());
+  }
+}
+
+pub fn catat_penanda(app: &AppHandle, uuid: &str, email: Option<&str>, vm: Option<&str>) {
+  let lama = simpanan().penanda.get(uuid).cloned().unwrap_or_default();
+  let mut baru = lama.clone();
+  gabung_penanda(&mut baru, email, vm);
+  if baru == lama {
+    return;
+  }
+  if ubah(|d| { d.penanda.insert(uuid.to_string(), baru); Ok(()) }).is_ok() {
+    umumkan(app);
+  }
+}
+
+/// Dipanggil saat akun keluar atau dihapus.
+pub fn hapus_penanda(app: &AppHandle, uuid: &str) {
+  if simpanan().penanda.contains_key(uuid) && ubah(|d| { d.penanda.remove(uuid); Ok(()) }).is_ok() {
+    umumkan(app);
+  }
+}
+
+pub fn perlu_vm(uuid: &str) -> bool {
+  simpanan().penanda.get(uuid).is_none_or(|p| p.vm.is_none())
 }
 
 fn status(hasil: Hasil, alasan: Option<String>) -> Status {
@@ -914,6 +963,20 @@ mod tests {
 
   fn w(s: &str) -> NaiveDateTime {
     NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap()
+  }
+
+  #[test]
+  fn penanda_akun_bertahan_dan_diganti_saat_email_berbeda() {
+    let mut p = Penanda::default();
+    gabung_penanda(&mut p, None, Some("vm-1"));
+    gabung_penanda(&mut p, Some(" Support@Pvent.jp "), None);
+    assert_eq!(p, Penanda { email: Some("support@pvent.jp".into()), vm: Some("vm-1".into()) });
+    gabung_penanda(&mut p, Some("Rusdi"), Some(" "));
+    assert_eq!(p.email.as_deref(), Some("support@pvent.jp"));
+    gabung_penanda(&mut p, Some("lain@pvent.jp"), None);
+    assert_eq!(p, Penanda { email: Some("lain@pvent.jp".into()), vm: None });
+    // simpanan dari versi lama belum punya penanda
+    assert!(serde_json::from_str::<Simpanan>("{}").unwrap().penanda.is_empty());
   }
 
   fn jadwal(jam: &str, hari: &[u8], susul: bool) -> Jadwal {

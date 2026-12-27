@@ -732,6 +732,35 @@ async fn post_muse_json_with_retry(
   }
 }
 
+fn kunci_token(vm_id: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+  static KUNCI: OnceLock<Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>> = OnceLock::new();
+  let mut semua = KUNCI.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+  semua.entry(vm_id.to_string()).or_default().clone()
+}
+
+/// Akses yang masih berlaku ke komputer awan yang sama, didapat lewat sesi lain dari akun yang sama.
+fn akses_tersimpan(vm_id: &str) -> Option<MuseGatewayCreds> {
+  let guard = MUSE_CREDS_CACHE.get()?.lock().ok()?;
+  let kini = Instant::now();
+  guard.values().filter(|(c, sampai)| c.vm_id == vm_id && kini < *sampai).max_by_key(|(_, sampai)| *sampai).map(|(c, _)| c.clone())
+}
+
+/// Balasan token yang utuh. Balasan kosong, terpotong, atau tanpa token dianggap belum siap.
+fn baca_token(isi: &str) -> Option<Value> {
+  serde_json::from_str::<Value>(isi)
+    .ok()
+    .filter(|v| v.get("token").and_then(|t| t.as_str()).is_some_and(|t| !t.is_empty()))
+}
+
+/// Id komputer awan milik akun. Tetap sama walau akunnya masuk dari sesi lain.
+pub async fn vm_akun(proxy_url: Option<&url::Url>, cookie_header: &str) -> Option<String> {
+  let client = build_protocol_http_client(proxy_url, 30).ok()?;
+  match get_cached_or_fetch_creds(&client, cookie_header, proxy_url, false).await {
+    ProtocolOutcome::Ok(c) => Some(c.vm_id),
+    _ => None,
+  }
+}
+
 pub async fn fetch_gateway_creds(
   client: &reqwest::Client,
   proxy_url: Option<&url::Url>,
@@ -845,20 +874,34 @@ pub async fn fetch_gateway_creds(
 
   let token_url = format!("{MUSE_ORIGIN}/api/hatch/token");
   let token_body = serde_json::json!({ "vmAddress": gateway_url, "vmName": vm_name });
-  let tok_resp = match post_muse_json_with_retry(
-    client,
-    proxy_url,
-    &token_url,
-    cookie_header,
-    &token_body,
-    30,
-  )
-  .await
-  {
-    Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Muse 获取 token 失败: {e}")),
-  };
-  let Ok(tok_json) = tok_resp.json::<Value>().await else {
+  // Akun Muse yang masuk dua kali memakai komputer awan yang sama. Jika keduanya meminta token bersamaan, Muse membalas
+  // salah satunya dengan isi yang bukan JSON. Karena itu permintaan untuk komputer yang sama diantre, dan diulang jika gagal.
+  let antre = kunci_token(&vm_id);
+  let _giliran = antre.lock().await;
+  let mut tok_json = None;
+  for percobaan in 0..6u64 {
+    if percobaan > 0 {
+      tokio::time::sleep(Duration::from_millis(700 * percobaan)).await;
+    }
+    let tok_resp = match post_muse_json_with_retry(client, proxy_url, &token_url, cookie_header, &token_body, 30).await {
+      Ok(r) => r,
+      Err(e) => return ProtocolOutcome::FallbackWebView(format!("Muse 获取 token 失败: {e}")),
+    };
+    let status = tok_resp.status().as_u16();
+    if status == 401 || status == 403 {
+      return ProtocolOutcome::NeedsAuth("Muse 登录已过期".to_string());
+    }
+    let isi = tok_resp.text().await.unwrap_or_default();
+    if let Some(v) = baca_token(&isi) {
+      tok_json = Some(v);
+      break;
+    }
+    eprintln!("token Muse belum siap: HTTP {status}, {} byte", isi.len());
+    if let Some(creds) = akses_tersimpan(&vm_id) {
+      return ProtocolOutcome::Ok(creds);
+    }
+  }
+  let Some(tok_json) = tok_json else {
     return ProtocolOutcome::FallbackWebView("Muse token JSON 无效".to_string());
   };
   let Some(auth_token) = tok_json.get("token").and_then(|s| s.as_str()).filter(|s| !s.is_empty()) else {
@@ -1092,7 +1135,10 @@ async fn get_cached_or_fetch_creds(
   let cache = MUSE_CREDS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
   if force_refresh {
     if let Ok(mut guard) = cache.lock() {
-      guard.remove(&key);
+      // akses yang ditolak juga dibuang dari sesi lain yang memakainya
+      if let Some((lama, _)) = guard.remove(&key) {
+        guard.retain(|_, (c, _)| c.auth_token != lama.auth_token);
+      }
     }
   } else if let Ok(mut guard) = cache.lock() {
     if let Some((creds, exp)) = guard.get(&key) {
@@ -6061,6 +6107,26 @@ where
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn akses_dipakai_bersama_hanya_untuk_komputer_yang_sama() {
+    let c = |vm: &str| MuseGatewayCreds { vm_id: vm.into(), gateway_url: "g".into(), auth_token: format!("t-{vm}"), notary_token: None };
+    let cache = MUSE_CREDS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    cache.lock().unwrap().insert("uji-a".into(), (c("vm-uji-a"), Instant::now() + Duration::from_secs(60)));
+    cache.lock().unwrap().insert("uji-b".into(), (c("vm-uji-b"), Instant::now()));
+    assert_eq!(akses_tersimpan("vm-uji-a").unwrap().auth_token, "t-vm-uji-a");
+    assert!(akses_tersimpan("vm-uji-b").is_none(), "sudah kedaluwarsa");
+    assert!(akses_tersimpan("vm-uji-lain").is_none());
+    assert!(std::sync::Arc::ptr_eq(&kunci_token("x"), &kunci_token("x")));
+  }
+
+  #[test]
+  fn balasan_token_yang_tidak_utuh_diulang() {
+    for isi in ["", "<html>502</html>", "{\"token\":\"ab", "{}", "{\"token\":\"\"}"] {
+      assert!(baca_token(isi).is_none(), "{isi}");
+    }
+    assert!(baca_token("{\"token\":\"abc\"}").is_some());
+  }
 
   #[test]
   fn pb_codec_roundtrip_and_noise_pattern_valid() {
