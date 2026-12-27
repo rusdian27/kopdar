@@ -855,7 +855,7 @@ pub async fn kopdar_ponsel(
     return berkas
       .and_then(|p| std::fs::read_to_string(p).ok())
       .map(serde_json::Value::String)
-      .ok_or_else(|| "Data pilihan belum tersedia.".to_string());
+      .ok_or_else(|| "Data belum tersedia.".to_string());
   }
   #[cfg(target_os = "android")]
   {

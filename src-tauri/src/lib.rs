@@ -10,6 +10,7 @@ mod kopdar;
 mod im_channel;
 #[cfg(desktop)]
 mod mcp_bridge;
+mod muse_browser;
 mod muse_pilihan;
 mod note_agent;
 mod platform;

@@ -38,8 +38,8 @@ function namaAkun(a, i) { if (a.alias && !/[\u4e00-\u9fff]/.test(a.alias)) retur
 
 /* pesan */
 const BERJALAN = new Set(['queued', 'sending', 'streaming']);
-const KODE_PILIHAN = /\[\[pilihan:(\[[\s\S]*?\])\]\]/, KODE_WIDGET = /\[\[hatch_widget:[^\]\n]*\]\]/;
-export const bersih = s => (s || '').replace(new RegExp(KODE_PILIHAN, 'g'), '').replace(new RegExp(KODE_WIDGET, 'g'), '').replace(/@[「『]([^」』\n]{1,80})[」』]/g, '@$1').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\s*[*`_]*\[SELESAI\][*`_.]*\s*$/i, '').replace(/\n{3,}/g, '\n\n').trim();
+const KODE_PILIHAN = /\[\[pilihan:(\[[\s\S]*?\])\]\]/, KODE_WIDGET = /\[\[hatch_widget:[^\]\n]*\]\]/, KODE_BROWSER = /\[\[browser:("(?:[^"\\\n]|\\.)*")\]\]/;
+export const bersih = s => (s || '').replace(new RegExp(KODE_PILIHAN, 'g'), '').replace(new RegExp(KODE_WIDGET, 'g'), '').replace(new RegExp(KODE_BROWSER, 'g'), '').replace(/@[「『]([^」』\n]{1,80})[」』]/g, '@$1').replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?(?:```|$)/gi, '').replace(/\s*[*`_]*\[SELESAI\][*`_.]*\s*$/i, '').replace(/\n{3,}/g, '\n\n').trim();
 const jenis = f => f.kind === 'image' ? 'img' : f.kind === 'video' ? 'vid' : 'doc';
 const namaBerkas = f => f.name?.trim() || (f.kind === 'image' ? 'Gambar' : f.kind === 'video' ? 'Video' : 'Berkas');
 /* halaman web yang dibaca Muse, tersimpan oleh versi lama dengan judul halaman sebagai nama */
@@ -59,6 +59,8 @@ export function pesanUI(m, oto) {
   if (!saya && !jalan) { const p = (m.content || '').match(KODE_PILIHAN); if (p) try { o.pl = JSON.parse(p[1]); } catch { o.wg = true; } if (KODE_WIDGET.test(m.content || '')) o.wg = true; }
   if (m.status === 'error' || m.status === 'needs_auth') o.er = teks(m.error, 'Balasan gagal diterima.') || 'Balasan gagal diterima.';
   if (m.media?.length && !jalan) { const l = mediaUI(m.media); if (l.length) o.m = l; }
+  /* kartu browser: judul pekerjaan dan tangkapan layarnya, kalau ada */
+  if (!saya && !jalan) { const b = (m.content || '').match(KODE_BROWSER); if (b) { let j = ''; try { j = JSON.parse(b[1]); } catch { /* judul boleh kosong */ } o.br = { j, i: o.m ? o.m.findLastIndex(f => f.k === 'img' && f.n === 'Browser' && (f.c || f.u)) : -1 }; } }
   if (m.pendingApproval) { const p = m.pendingApproval; o.ap = { t: 'Muse meminta izin', p: teks(p.summary, 'Tindakan ini memerlukan persetujuan Anda.'), o: p.options.map(x => ({ ...x, label: labelIzin(x) })), i: p.inputMode || '', ph: p.inputPlaceholder ? teks(p.inputPlaceholder, '') : '' }; }
   if (m.noteActions?.length) o.ca = m.noteActions.filter(a => a.kind !== 'read' || a.status === 'error').map(a => ({ id: a.id, k: a.kind, s: a.status, n: a.title }));
   if (oto?.has(m.id)) o.oto = oto.get(m.id);

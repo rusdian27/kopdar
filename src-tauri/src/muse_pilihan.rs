@@ -55,7 +55,7 @@ pub fn polos(teks: &str) -> String {
     sisa = &isi[n + if daftar { 3 } else { 2 }..];
   }
   hasil.push_str(sisa);
-  hasil.trim().to_string()
+  crate::muse_browser::polos(&hasil)
 }
 
 fn cari(id: &str, sumber: &[Value]) -> Option<Vec<String>> {

@@ -3932,6 +3932,7 @@ async fn finalize_muse_reply_media(
     }
   }
   let mut sumber_pilihan = std::mem::take(&mut state.widget_events);
+  let mut sumber_browser: Vec<Value> = Vec::new();
   let hist_path = muse_history_path(state.session_id.as_deref());
   match conn
     .unary_json(SERVICE_DAEMON, "GET", &hist_path, &[], Duration::from_secs(8))
@@ -3948,6 +3949,9 @@ async fn finalize_muse_reply_media(
           muse_history_turn(&val, &state.sent_node_id, Some(&state.seen_message_ids)).into_iter().cloned(),
         );
       }
+      sumber_browser.extend(
+        muse_history_turn(&val, &state.sent_node_id, Some(&state.seen_message_ids)).into_iter().cloned(),
+      );
       let cand_count = hist_cands.len();
       if !hist_cands.is_empty() {
         resolve_muse_media_candidates(conn, proxy_url, cookie_header, hist_cands, state).await;
@@ -3971,6 +3975,43 @@ async fn finalize_muse_reply_media(
     if state.reply_text.contains("[[hatch_widget:") {
       crate::kopdar::simpan_data_pilihan(&sumber_pilihan);
     }
+  }
+  // riwayat lebih dulu, kejadian langsung belakangan: yang terbaru dipakai
+  let menyebut_browser = !state.browser_events.is_empty();
+  sumber_browser.append(&mut state.browser_events);
+  if let Some(kartu) = crate::muse_browser::baca(&sumber_browser) {
+    let jumlah = state.media.len();
+    if let Some(alamat) = kartu.gambar {
+      let mut calon = Vec::new();
+      let nama = Some(crate::muse_browser::NAMA_GAMBAR.to_string());
+      let sumber = if alamat.starts_with("data:") {
+        Some(MuseMediaSource::DataUrl(alamat.clone()))
+      } else if alamat.starts_with("https://") && !is_muse_daemon_ref_str(&alamat) {
+        Some(MuseMediaSource::HttpUrl(alamat.clone()))
+      } else {
+        push_daemon_candidate_from_path(
+          &mut calon, &mut HashMap::new(), &alamat, Some("image"), None, nama.as_deref(),
+        );
+        None
+      };
+      if let Some(source) = sumber {
+        calon.push(MuseMediaCandidate {
+          dedup_key: format!("browser:{}:{}", alamat.len(), alamat.chars().take(64).collect::<String>()),
+          kind: "image".to_string(),
+          mime_type: None,
+          name: nama,
+          source,
+          fallback_http_url: None,
+        });
+      }
+      resolve_muse_media_candidates(conn, proxy_url, cookie_header, calon, state).await;
+    }
+    if state.media.len() == jumlah {
+      crate::kopdar::simpan_data_pilihan(&sumber_browser);
+    }
+    state.reply_text = crate::muse_browser::tandai(&state.reply_text, kartu.judul.as_deref());
+  } else if menyebut_browser {
+    crate::kopdar::simpan_data_pilihan(&sumber_browser);
   }
 }
 
@@ -4000,6 +4041,8 @@ struct MuseStreamState {
   had_progress_event: bool,
   /// Kejadian yang menyebut widget, sumber isi daftar pilihan.
   widget_events: Vec<Value>,
+  /// Kejadian yang menyebut browser, sumber judul dan tangkapan layar kartu browser.
+  browser_events: Vec<Value>,
 }
 
 fn muse_event_message_id<'a>(ev: &'a Value, payload: &'a Value) -> Option<&'a str> {
@@ -4253,6 +4296,12 @@ async fn process_muse_event_line(
   }
   if !is_subagent && state.widget_events.len() < 24 && line.len() < 200_000 && line.contains("widget") {
     state.widget_events.push(ev.clone());
+  }
+  if line.len() < 4_000_000 && line.contains("browser") {
+    if state.browser_events.len() >= 12 {
+      state.browser_events.remove(0);
+    }
+    state.browser_events.push(ev.clone());
   }
   let is_progress_ev = ev_low.starts_with("delta.")
     || matches!(ev_low.as_str(), "message.assistant" | "message.tool" | "message.part")
@@ -4939,6 +4988,7 @@ async fn stream_muse_reply_with_session(
     last_status_sig: None,
     had_progress_event: false,
     widget_events: Vec::new(),
+    browser_events: Vec::new(),
   };
   let mut chat_stream_err_status: Option<u64> = None;
   let mut chat_stream_err_body: Vec<u8> = Vec::new();
@@ -6322,6 +6372,7 @@ mod tests {
       last_status_sig: None,
       had_progress_event: false,
     widget_events: Vec::new(),
+    browser_events: Vec::new(),
     };
 
     assert!(append_muse_bubble_text(&mut state, Some("m1"), "做好了发给你。", &None));
@@ -6410,6 +6461,7 @@ mod tests {
       last_status_sig: Some((Some("root".to_string()), "waiting_for_subagents".to_string(), 1)),
       had_progress_event: false,
     widget_events: Vec::new(),
+    browser_events: Vec::new(),
     };
 
     // Simulate new root bubble start clearing stale subagent wait state

@@ -512,7 +512,7 @@ impl SessionManager {
       .rev()
       .map(|m| {
         let speaker = if m.role == "user" { "Saya" } else { "Anda" };
-        let snippet = m.content.trim().chars().take(600).collect::<String>();
+        let snippet = crate::muse_pilihan::polos(&m.content).chars().take(600).collect::<String>();
         format!("{}: {}", speaker, snippet)
       })
       .collect();

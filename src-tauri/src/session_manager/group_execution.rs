@@ -2507,7 +2507,7 @@ impl SessionManager {
     reply_text: &str,
     deliverables: &[TaskDeliverable],
   ) -> String {
-    let snippet: String = reply_text.trim().chars().take(2000).collect();
+    let snippet: String = crate::muse_pilihan::polos(reply_text).chars().take(2000).collect();
     let body = if snippet.is_empty() && !deliverables.is_empty() {
       "(Hanya ada berkas hasil, tanpa penjelasan.)".to_string()
     } else {
