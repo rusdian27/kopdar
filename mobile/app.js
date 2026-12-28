@@ -87,7 +87,7 @@ function pesan(m,i,c){const p=c.ms[i-1],nd=!p||p.d!==m.d,nx=nd||p.w!==m.w,me=m.w
   ${g&&nx&&!me?`<div class="nm ${a?.k||''}">${kn(m.w,'xs')}<b>${esc(nmA)}</b><span class="num">${m.t}</span></div>`:''}
   ${m.br?kartuBr(m,c):''}${media(m,c)}${m.ty?`<div class="bb"><span class="ty" role="img" aria-label="Sedang menulis"><i></i><i></i><i></i></span>${m.sl?`<span class="tl">${esc(m.sl)}</span>`:''}</div>`:m.x?`<div class="bb" tabindex="0" role="button" aria-label="Pesan, buka pilihan">${q?`<div class="qt">${g?esc(q.w==='me'?'Anda':D.AK[q.w]?.n||'')+': ':''}${esc(cup(q))}</div>`:''}${fmt(m.x)}</div>`:''}
   ${m.pl?daftarPil(m,i,c):''}${m.wg?`<div class="wg">${ic('message-text-type',16)}<span class="g">Pilihan ini hanya tampil di Muse.</span><button type="button" data-a="webbuka" data-v="${m.w}">Buka</button></div>`:''}${m.ap?izin(m,c):''}${(m.ca||[]).map(a=>izinCat(a,m,c)).join('')}${m.er?`<div class="gg">${ic('alert-triangle-drop',16)}<span class="g">${esc(m.er)}</span>${m.w==='me'?'':/^Sesi akun/.test(m.er)&&D.AK[m.w]?`<button type="button" data-a="webbuka" data-v="${m.w}">Masuk</button>`:`<button type="button" data-a="cobalagi" data-v="${m.id}">Coba lagi</button>`}</div>`:''}${g&&m.to?`<div class="op">${ic('forward-relay',14)}Diteruskan ke ${kn(m.to,'xs')} ${esc(D.AK[m.to]?.n||'')}</div>`:''}
-  ${me&&last?`<div class="tm num">${m.oto?ic('alarm-ring',14)+'Otomatis, ':''}${m.t+ic('check-double-write',14)}</div>`:!g&&!me&&last&&!m.ty?`<div class="tm num">${m.t}</div>`:''}</div>`;}
+  ${me&&last?`<div class="tm num">${m.oto?ic('alarm-ring',14)+'Otomatis, ':m.as?m.as+', ':''}${m.t+ic('check-double-write',14)}</div>`:!g&&!me&&(last||m.as)&&!m.ty?`<div class="tm num">${m.as?esc(m.as)+', ':''}${m.t}</div>`:''}</div>`;}
 const daftarPil=(m,i,c)=>{const j=c.ms.slice(i+1).find(x=>x.w==='me'),beku=!!j||!!D.jobs[c.id]||!!S.krm||!bisa(c);return`<div class="pjw" role="group" aria-label="Pilihan jawaban">${m.pl.map((p,n)=>{const on=j?.x===p;return`<button type="button" class="${on?'on':''}" data-a="pilihjwb" data-v="${m.id}:${n}" ${beku?'disabled':''}><span class="g">${esc(p)}</span>${on?ic('check-write',16):''}</button>`;}).join('')}</div>`;};
 const izin=(m,c)=>{const p=m.ap,k=c.id+':'+m.id;return`<div class="ap" style="margin-top:4px"><h3>${ic('shield-check-scan',18)}${esc(p.t)}</h3><p>${esc(p.p)}</p>${p.i&&c.k==='g'?`<input class="ai" id="ai-${m.id}" type="${p.i==='password'?'password':'text'}" placeholder="${esc(p.ph||'Isi di sini')}" autocomplete="off">`:''}<div class="ab">${p.o.map((o,i)=>bt(esc(o.label),'jawab',k+':'+o.decision,i||o.destructive?'':'p')).join('')}</div></div>`;};
 const CATK={create:'Catatan dibuat',append:'Catatan ditambah',replace:'Ubah catatan',delete:'Hapus catatan',read:'Catatan dibaca'};
@@ -215,7 +215,7 @@ const kini=()=>{const h=decodeURIComponent(location.hash.slice(1));return P[h]||
 let lalu='';
 function rute(){const h=kini(),was=lalu,tab=T.includes(h);let k='fade';if(was&&was!==h)k=tab&&T.includes(was)?'fade':tumpuk.at(-1)===h||tab?'pop':'push';else if(!was)k='';
   if(tab)tumpuk=[];else if(was===h);/* chat yang sudah terbuka dibuka lagi, misalnya dari notifikasi: riwayat halaman tidak berubah */else if(k==='pop')tumpuk.pop();else if(was)tumpuk.push(was);lalu=h;tutup(1);{const e=$('#toast');if(!$('button',e))e.innerHTML='';else if(tab)e.style.top=e.style.bottom='';}gambar(k);}
-function gambar(k=''){const h=kini(),o=$('#view .sc')?.scrollTop;R=/^r-/.test(h)?h.slice(2):null;const c=R&&C(R);if(c&&!document.hidden)baca(c.id);const isi=c?ruang(c):P[h](),pg=$('#view .pg');if(!k&&pg&&pg.dataset.h===h)tempel(pg,isi);else $('#view').innerHTML=`<div class="pg ${k}" data-h="${esc(h)}">${isi}</div>`;nav();
+function gambar(k=''){const h=kini(),o=$('#view .sc')?.scrollTop;R=/^r-/.test(h)?h.slice(2):null;const c=R&&C(R);if(c&&!document.hidden)baca(c.id);if(k&&c?.k==='dm')ambilMasuk(c.id,2e4);const isi=c?ruang(c):P[h](),pg=$('#view .pg');if(!k&&pg&&pg.dataset.h===h)tempel(pg,isi);else $('#view').innerHTML=`<div class="pg ${k}" data-h="${esc(h)}">${isi}</div>`;nav();
   if(c){tinggi();if(S.jp){const e=$('#m-'+S.jp);S.jp=null;if(e){e.scrollIntoView({block:'center'});e.classList.add('flash');}}else if(k||o==null)bawah(false);else $('#sc').scrollTop=o;const s=$('#sc');s.onscroll=()=>{$('#jump').hidden=dekat();};}
   else if(!k&&o)$('#view .sc').scrollTop=o;if(h==='cari'&&k==='push')$('#cq').focus();diam();if(S.knav){S.knav=0;main1($('#nav [aria-current] svg.k'));}if(h==='galeri'&&k)muatGaleri();if(/^(otomasi|baterai|notif)$/.test(h)&&k)cekPonsel();}
 const judulTp=c=>{if(c.tj)return teks(c.tj,'Topik ini');const m=c.ms.find(x=>x.w==='me')||c.ms[0];if(!m)return'Topik baru';const s=cup(m);return s.length>38?s.slice(0,38).replace(/\s\S*$/,'').replace(/[.,:;!?]+$/,'')+'…':s;};
@@ -403,11 +403,15 @@ addEventListener('resize',aturTepi);addEventListener('orientationchange',()=>{ti
 
 addEventListener('hashchange',rute);addEventListener('online',()=>{S.dm='biasa';segar();if(R)cpDraw(C(R));});addEventListener('offline',()=>{S.dm='offline';segar();if(R)cpDraw(C(R));});
 aturDibuka(()=>document.hidden?null:R);
-document.addEventListener('visibilitychange',()=>{const t=!document.hidden;invoke('kopdar_terlihat',{terlihat:t}).catch(()=>{});if(!t)return;if(R)baca(R);muatUlang().then(rawat).then(keTujuan);cekPonsel();cekBerkala();});
+document.addEventListener('visibilitychange',()=>{const t=!document.hidden;invoke('kopdar_terlihat',{terlihat:t}).catch(()=>{});if(!t)return;if(R)baca(R);muatUlang().then(rawat).then(keTujuan);cekPonsel();cekBerkala();ambilMasuk(null,2e4);});
 /* kuota dan versi baru diperiksa saat aplikasi dibuka, tidak lebih sering dari yang perlu */
 let kuT=0;
 /* estafet yang terpotong saat Kopdar terakhir berhenti dilanjutkan sendiri, paling banyak tiga kali untuk pesan yang sama */
 function lanjutkan(){if(!navigator.onLine)return;const kali=sim.get('lanjut',{});for(const g of D.snap?.groupChats||[]){const m=g.messages.at(-1);if(!m||m.role==='user'||m.status!=='error'||m.error!=='上次应用退出时未完成生成'||Date.now()-m.createdAtMs>72e5||(kali[m.id]||0)>2)continue;kali[m.id]=(kali[m.id]||0)+1;sim.set('lanjut',Object.fromEntries(Object.entries(kali).slice(-30)));invoke('retry_group_message',{groupId:g.id,msgId:m.id}).then(s=>{if(terima(s))segar();},()=>{});}}
+/* pesan dari aplikasi Muse masuk ke chat pribadi: semua akun saat Kopdar dibuka lalu tiap 5 menit, chat yang sedang dibuka tiap 90 detik */
+const masukT={};
+function ambilMasuk(id,jeda=0){if(!D.siap||document.hidden||!navigator.onLine)return;const kini=Date.now();if(kini-Math.max(masukT[id||'*']||0,id&&masukT['*']||0)<jeda)return;masukT[id||'*']=kini;invoke('kopdar_ambil_masuk',{uuid:id||null}).catch(e=>console.error(e));}
+setInterval(()=>{ambilMasuk(null,3e5);if(R&&C(R)?.k==='dm')ambilMasuk(R,9e4);},3e4);
 function cekBerkala(){if(!navigator.onLine)return;if(Date.now()-kuT>6e5){kuT=Date.now();invoke('trigger_quota_sync').then(terima).then(segar,()=>{});}if(D.android&&Date.now()-(+UP.kapan||0)>216e5)upCek(true);}
 
 (async()=>{
@@ -423,7 +427,7 @@ function cekBerkala(){if(!navigator.onLine)return;if(Date.now()-kuT>6e5){kuT=Dat
  }catch(e){D.rusak=teks(e,'Kopdar gagal dimuat.');}
  await muatUlang();
  if(D.rusak){$('#view').innerHTML=`<div class="pg">${kosong(ic('alert-triangle-drop',34),'Data gagal dibaca',esc(D.rusak),bt('Coba lagi','muatulang','','p'))}</div>`;A.muatulang=()=>location.reload();diam();return;}
- D.siap=true;segar();if(location.hash&&!T.includes(kini()))tumpuk=['chat'];rute();rawat();cekPonsel();invoke('kopdar_terlihat',{terlihat:!document.hidden}).catch(()=>{});keTujuan();setTimeout(lanjutkan,1200);setTimeout(cekSama,1500);setTimeout(cekBerkala,2500);
+ D.siap=true;segar();if(location.hash&&!T.includes(kini()))tumpuk=['chat'];rute();rawat();cekPonsel();invoke('kopdar_terlihat',{terlihat:!document.hidden}).catch(()=>{});keTujuan();setTimeout(lanjutkan,1200);setTimeout(cekSama,1500);setTimeout(ambilMasuk,2000);setTimeout(cekBerkala,2500);
 })();
 if(import.meta.env.MODE==='uji')window.__k={S,D,A,C,sim,kini,go,fmt};
 

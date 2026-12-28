@@ -551,6 +551,7 @@ async fn putaran(app: &AppHandle, mgr: &Arc<SessionManager>) {
 pub fn mulai(app: &AppHandle, mgr: &Arc<SessionManager>, folder: PathBuf) {
   {
     let mut isi = isi();
+    crate::muse_masuk::mulai(&folder);
     let path = folder.join("kopdar.json");
     if let Ok(mentah) = std::fs::read(&path) {
       match serde_json::from_slice(&mentah) {
@@ -910,6 +911,28 @@ pub async fn kopdar_cek_akun(app: AppHandle, mgr: State<'_, Arc<SessionManager>>
     }
   }
   Ok(kembaran(&uuid, &lain))
+}
+
+/// Ambil pesan dari aplikasi Muse ke chat pribadi. Tanpa `uuid`, semua akun yang sedang masuk diperiksa.
+#[tauri::command]
+pub async fn kopdar_ambil_masuk(app: AppHandle, mgr: State<'_, Arc<SessionManager>>, webview: tauri::Webview, uuid: Option<String>) -> Result<usize, String> {
+  hanya_utama(&webview)?;
+  let mut tugas = Vec::new();
+  for (key, _) in mgr.akun_muse_aktif().await {
+    if uuid.as_ref().is_none_or(|u| *u == key.uuid) {
+      let (app, mgr) = (app.clone(), Arc::clone(&mgr));
+      tugas.push(tauri::async_runtime::spawn(async move { mgr.ambil_pesan_muse(&app, &key).await }));
+    }
+  }
+  let mut jumlah = 0;
+  for t in tugas {
+    match t.await {
+      Ok(Ok(n)) => jumlah += n,
+      Ok(Err(e)) => eprintln!("pesan masuk: {e}"),
+      Err(e) => eprintln!("pesan masuk: {e}"),
+    }
+  }
+  Ok(jumlah)
 }
 
 #[tauri::command]

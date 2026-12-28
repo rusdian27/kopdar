@@ -448,15 +448,22 @@ impl SessionManager {
         },
       }
     } else {
-      self
-        .send_muse_protocol_with_tracking(
-          &base_key,
-          proxy_url.as_ref(),
-          &cookie_header,
-          &prompt,
-          &user_uploads,
-          Some(prog_tx.clone()),
-          Some(&checkpoint),
+      let nama_grup = {
+        let locked = self.inner.lock().await;
+        locked.store.group_chats.iter().find(|g| g.id == group_id).map(|g| g.name.clone()).unwrap_or_default()
+      };
+      crate::muse_masuk::DARI_GRUP
+        .scope(
+          nama_grup,
+          self.send_muse_protocol_with_tracking(
+            &base_key,
+            proxy_url.as_ref(),
+            &cookie_header,
+            &prompt,
+            &user_uploads,
+            Some(prog_tx.clone()),
+            Some(&checkpoint),
+          ),
         )
         .await
     };

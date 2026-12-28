@@ -756,6 +756,28 @@ mod tests {
     }
   }
 
+  #[test]
+  fn pesan_yang_disisipkan_di_tengah_tetap_urut_setelah_dibuka_lagi() {
+    let dir = TempDir::new("sisip");
+    let legacy = dir.0.join("accounts.json");
+    let (mut storage, mut store, _) = AccountStorage::open(&legacy);
+    let chat = CueDirectChatRecord {
+      provider_id: Some(crate::providers::ProviderId::muse()),
+      account_uuid: "a".into(),
+      messages: ["satu", "dua", "empat"].iter().map(|i| make_msg(i, "user", i, GroupReplyStatus::Done)).collect(),
+      ..Default::default()
+    };
+    store.cue_direct_chats.push(chat);
+    storage.save(&mut store, MessageWrites::All).unwrap();
+    store.cue_direct_chats[0].messages.insert(2, make_msg("tiga", "assistant", "tiga", GroupReplyStatus::Done));
+    storage.save(&mut store, MessageWrites::All).unwrap();
+    drop(storage);
+    let (_, buka, galat) = AccountStorage::open(&legacy);
+    assert!(galat.is_none(), "{galat:?}");
+    let urut: Vec<_> = buka.cue_direct_chats[0].messages.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(urut, ["satu", "dua", "tiga", "empat"]);
+  }
+
   fn make_group(id: &str, messages: Vec<GroupChatMessage>) -> GroupChatRecord {
     GroupChatRecord {
       id: id.to_string(),

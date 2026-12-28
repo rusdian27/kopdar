@@ -2536,7 +2536,7 @@ fn is_muse_terminal_tool_event(ev_low: &str) -> bool {
     .any(|kw| ev_low.contains(kw))
 }
 
-fn is_muse_subagent_event(ev: &Value, payload: &Value) -> bool {
+pub(crate) fn is_muse_subagent_event(ev: &Value, payload: &Value) -> bool {
   for container in [ev, payload] {
     for key in ["stream_lane", "transcript_surface"] {
       if container
@@ -3783,7 +3783,7 @@ async fn resolve_muse_media_candidates(
   }
 }
 
-fn muse_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn muse_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
   [entry, entry.get("payload").unwrap_or(&Value::Null)]
     .into_iter()
     .filter_map(|v| v.get(key)?.as_str().map(str::trim))
@@ -3794,7 +3794,7 @@ fn muse_event_name(entry: &Value) -> &str {
   muse_field(entry, "event").or_else(|| muse_field(entry, "event_name")).unwrap_or("")
 }
 
-fn history_entry_role(entry: &Value) -> String {
+pub(crate) fn history_entry_role(entry: &Value) -> String {
   let event = muse_event_name(entry);
   let role = muse_field(entry, "role")
     .or_else(|| (!event.is_empty()).then_some(event))
@@ -3810,7 +3810,7 @@ fn history_entry_role(entry: &Value) -> String {
   }
 }
 
-fn muse_origin(entry: &Value) -> Option<&str> {
+pub(crate) fn muse_origin(entry: &Value) -> Option<&str> {
   let payload = entry.get("payload").unwrap_or(entry);
   payload.pointer("/chat_context/device_id")
     .or_else(|| payload.pointer("/metadata/client_device_id"))
@@ -3939,6 +3939,64 @@ fn extract_muse_value_text(val: &Value) -> Option<String> {
   None
 }
 
+pub(crate) fn teks_riwayat(entry: &Value) -> Option<String> {
+  let payload = entry.get("payload").unwrap_or(entry);
+  ["display_text", "content", "text"]
+    .iter()
+    .flat_map(|k| [entry.get(*k), payload.get(*k)])
+    .flatten()
+    .find_map(extract_muse_value_text)
+}
+
+/// Ambil pesan yang ada di Muse tetapi belum ada di Kopdar, lengkap dengan gambar dan berkasnya.
+pub async fn ambil_masuk(
+  proxy_url: Option<&url::Url>,
+  cookie_header: &str,
+  uuid: &str,
+  tersimpan: &HashMap<String, String>,
+  teks_kopdar: &[String],
+) -> Result<(crate::muse_masuk::Hasil, HashMap<String, Vec<GroupMediaAttachment>>), String> {
+  let client = build_protocol_http_client(proxy_url, 30)?;
+  let mut conn = match connect_muse_noise(&client, proxy_url, cookie_header).await {
+    ProtocolOutcome::Ok(c) => c,
+    ProtocolOutcome::NeedsAuth(e) | ProtocolOutcome::FallbackWebView(e) => return Err(e),
+    ProtocolOutcome::NeedsApproval { .. } => return Err("Muse 登录已过期".to_string()),
+  };
+  let path = muse_history_path_with_limit(None, 150);
+  let (status, isi) = conn
+    .unary_json(SERVICE_DAEMON, "GET", &path, &[], Duration::from_secs(20))
+    .await
+    .map_err(|e| e.to_string())?;
+  if !(200..300).contains(&status) {
+    return Err(format!("riwayat Muse: HTTP {status}"));
+  }
+  let akar = unwrap_muse_api_result(&isi)?;
+  let akar = akar.get("data").unwrap_or(akar);
+  let riwayat = ["chat_events", "messages", "items"].iter().find_map(|k| akar.get(*k)).unwrap_or(akar)
+    .as_array().ok_or("riwayat Muse tidak terbaca")?;
+  let catatan = crate::muse_masuk::catatan();
+  let mut hasil = crate::muse_masuk::pilih(riwayat, catatan.posisi.get(uuid), &catatan, tersimpan, teks_kopdar);
+  let mut media = HashMap::new();
+  for m in &mut hasil.baru {
+    let calon = collect_muse_media_candidates(&m.mentah);
+    let mut state = keadaan_baru(String::new(), None);
+    state.reply_text = m.teks.clone();
+    if !calon.is_empty() {
+      resolve_muse_media_candidates(&mut conn, proxy_url, cookie_header, calon, &mut state).await;
+    }
+    if !m.pengguna && (m.teks.contains('[') || m.mentah.to_string().contains("browser")) {
+      state.seen_message_ids.insert(m.id.clone());
+      finalize_muse_reply_media(&mut conn, proxy_url, cookie_header, &mut state).await;
+      m.teks = state.reply_text;
+    }
+    if !state.media.is_empty() {
+      media.insert(m.id.clone(), state.media);
+    }
+  }
+  hasil.baru.retain(|m| !m.teks.trim().is_empty() || media.contains_key(&m.id));
+  Ok((hasil, media))
+}
+
 fn extract_current_turn_history_reply_text(hist_val: &Value, sent_node_id: &str) -> String {
   let mut chunks: Vec<String> = Vec::new();
   for entry in muse_history_turn(hist_val, sent_node_id, None) {
@@ -3946,15 +4004,7 @@ fn extract_current_turn_history_reply_text(hist_val: &Value, sent_node_id: &str)
     if history_entry_role(entry) != "assistant" || is_muse_subagent_event(entry, payload) {
       continue;
     }
-    let candidate = entry
-      .get("display_text")
-      .and_then(extract_muse_value_text)
-      .or_else(|| payload.get("display_text").and_then(extract_muse_value_text))
-      .or_else(|| entry.get("content").and_then(extract_muse_value_text))
-      .or_else(|| payload.get("content").and_then(extract_muse_value_text))
-      .or_else(|| entry.get("text").and_then(extract_muse_value_text))
-      .or_else(|| payload.get("text").and_then(extract_muse_value_text));
-    if let Some(txt) = candidate {
+    if let Some(txt) = teks_riwayat(entry) {
       if !chunks.iter().any(|existing| existing == &txt) {
         chunks.push(txt);
       }
@@ -5047,23 +5097,8 @@ async fn stream_muse_reply(
   .await
 }
 
-async fn stream_muse_reply_with_session(
-  conn: &mut MuseNoiseConn,
-  proxy_url: Option<&url::Url>,
-  cookie_header: &str,
-  sent_node_id: String,
-  session_id: Option<String>,
-  progress_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
-  mut ignored_approval_ids: HashSet<String>,
-  chat_stream_id: Option<u64>,
-  auto_approve: Option<&MuseInlineAutoApprove<'_>>,
-) -> ProtocolOutcome<ProtocolReply> {
-  let started_at = tokio::time::Instant::now();
-  let hard_deadline = started_at + Duration::from_secs(360);
-  let mut idle_deadline = started_at + Duration::from_secs(90);
-  let mut last_probe_at = Instant::now();
-  let mut auto_rounds = 0usize;
-  let mut state = MuseStreamState {
+fn keadaan_baru(sent_node_id: String, session_id: Option<String>) -> MuseStreamState {
+  MuseStreamState {
     reply_text: String::new(),
     media: Vec::new(),
     seen_media_keys: HashSet::new(),
@@ -5089,7 +5124,26 @@ async fn stream_muse_reply_with_session(
     had_progress_event: false,
     widget_events: Vec::new(),
     browser_events: Vec::new(),
-  };
+  }
+}
+
+async fn stream_muse_reply_with_session(
+  conn: &mut MuseNoiseConn,
+  proxy_url: Option<&url::Url>,
+  cookie_header: &str,
+  sent_node_id: String,
+  session_id: Option<String>,
+  progress_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
+  mut ignored_approval_ids: HashSet<String>,
+  chat_stream_id: Option<u64>,
+  auto_approve: Option<&MuseInlineAutoApprove<'_>>,
+) -> ProtocolOutcome<ProtocolReply> {
+  let started_at = tokio::time::Instant::now();
+  let hard_deadline = started_at + Duration::from_secs(360);
+  let mut idle_deadline = started_at + Duration::from_secs(90);
+  let mut last_probe_at = Instant::now();
+  let mut auto_rounds = 0usize;
+  let mut state = keadaan_baru(sent_node_id, session_id);
   let mut chat_stream_err_status: Option<u64> = None;
   let mut chat_stream_err_body: Vec<u8> = Vec::new();
 
@@ -5498,6 +5552,7 @@ async fn stream_muse_reply_with_session(
 
   if !state.reply_text.trim().is_empty() || !state.media.is_empty() {
     finalize_muse_reply_media(conn, proxy_url, cookie_header, &mut state).await;
+    crate::muse_masuk::catat_balasan(&state.seen_message_ids);
     eprintln!(
       "[muse-stream] exit reason=loop_end elapsed={}s bubbles={} text_len={} media={}",
       started_at.elapsed().as_secs(),
@@ -5966,6 +6021,7 @@ async fn send_on_connected_muse(
       return ProtocolOutcome::FallbackWebView(error);
     }
   }
+  crate::muse_masuk::catat_kiriman(&node_id);
   if let Err(e) = conn
     .send_request_with_id(stream_sid, SERVICE_DAEMON, "POST", "/chat/stream", chat_body.as_bytes())
     .await

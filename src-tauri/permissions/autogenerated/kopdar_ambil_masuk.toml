@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-ambil-masuk"
+description = "Enables the kopdar_ambil_masuk command without any pre-configured scope."
+commands.allow = ["kopdar_ambil_masuk"]
+
+[[permission]]
+identifier = "deny-kopdar-ambil-masuk"
+description = "Denies the kopdar_ambil_masuk command without any pre-configured scope."
+commands.deny = ["kopdar_ambil_masuk"]

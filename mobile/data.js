@@ -54,7 +54,7 @@ export function pesanUI(m, oto) {
   /* balasan ditampilkan utuh setelah selesai, tanpa efek mengetik kata demi kata */
   if (jalan) { o.ty = true; o.x = ''; }
   else if (!saya && !x && /\[SELESAI\]/i.test(m.content || '')) o.x = 'Selesai.';
-  if (!saya && (jalan || m.status === 'waiting_approval') && m.stageLabel) o.sl = teks(m.stageLabel, '');
+  if (!saya && (jalan || m.status === 'waiting_approval') && m.stageLabel && !m.stageLabel.startsWith('masuk:')) o.sl = teks(m.stageLabel, '');
   /* pilihan jawaban dari Muse; wg = widget yang isinya tidak dikenali */
   if (!saya && !jalan) { const p = (m.content || '').match(KODE_PILIHAN); if (p) try { o.pl = JSON.parse(p[1]); } catch { o.wg = true; } if (KODE_WIDGET.test(m.content || '')) o.wg = true; }
   if (m.status === 'error' || m.status === 'needs_auth') o.er = teks(m.error, 'Balasan gagal diterima.') || 'Balasan gagal diterima.';
@@ -63,6 +63,9 @@ export function pesanUI(m, oto) {
   if (!saya && !jalan) { const b = (m.content || '').match(KODE_BROWSER); if (b) { let j = ''; try { j = JSON.parse(b[1]); } catch { /* judul boleh kosong */ } o.br = { j, i: o.m ? o.m.findLastIndex(f => f.k === 'img' && f.n === 'Browser' && (f.c || f.u)) : -1 }; } }
   if (m.pendingApproval) { const p = m.pendingApproval; o.ap = { t: 'Muse meminta izin', p: teks(p.summary, 'Tindakan ini memerlukan persetujuan Anda.'), o: p.options.map(x => ({ ...x, label: labelIzin(x) })), i: p.inputMode || '', ph: p.inputPlaceholder ? teks(p.inputPlaceholder, '') : '' }; }
   if (m.noteActions?.length) o.ca = m.noteActions.filter(a => a.kind !== 'read' || a.status === 'error').map(a => ({ id: a.id, k: a.kind, s: a.status, n: a.title }));
+  /* pesan dari luar Kopdar: ditulis di aplikasi Muse, atau dikirim Muse sendiri setelah tugasnya selesai */
+  const as = (m.stageLabel || '').match(/^masuk:(muse|susulan)(?::([\s\S]*))?$/);
+  if (as) o.as = as[1] === 'muse' ? (saya ? 'Dari aplikasi Muse' : '') : as[2] ? `Tindak lanjut tugas ${as[2]}` : 'Tindak lanjut';
   if (oto?.has(m.id)) o.oto = oto.get(m.id);
   if (m.task?.kind) o.tg = m.task.kind;
   return o;

@@ -32,6 +32,14 @@ fn local_brain_display_name() -> &'static str {
   }
 }
 
+/// Sisipkan pesan sesuai waktunya, tanpa memisahkan pesan yang sedang menunggu balasan.
+fn sisipkan_menurut_waktu(daftar: &mut Vec<GroupChatMessage>, pesan: GroupChatMessage) {
+  let di = daftar.iter().rposition(|m| m.created_at_ms <= pesan.created_at_ms).map_or(0, |i| i + 1);
+  // jangan menyela di antara pesan pengguna dan balasannya yang dibuat bersamaan
+  let sela = di > 0 && daftar.get(di).is_some_and(|m| m.role != "user" && m.remote_id.is_none() && daftar[di - 1].role == "user" && daftar[di - 1].remote_id.is_none());
+  daftar.insert(if sela { di + 1 } else { di }, pesan);
+}
+
 impl SessionManager {
   fn is_local_usable_external_agent(store: &AccountsStoreFile, ext: &ExternalAgentRecord) -> bool {
     if cfg!(not(desktop)) && ext.kind == ExternalAgentKind::LocalCli {
@@ -558,6 +566,126 @@ impl SessionManager {
     let masuk = |a: &&crate::storage::AccountRecord| a.provider_id.is_muse() && a.auth_state != AuthState::LoggedOut;
     locked.store.accounts.iter().filter(masuk)
       .map(|a| (AccountKey { provider_id: a.provider_id.clone(), uuid: a.uuid.clone() }, a.alias.clone())).collect()
+  }
+
+  /// Ambil pesan dari aplikasi Muse ke chat pribadi akun ini. Grup tidak pernah disentuh.
+  pub async fn ambil_pesan_muse(&self, app: &AppHandle, key: &AccountKey) -> Result<usize, String> {
+    static BERJALAN: std::sync::OnceLock<std::sync::Mutex<HashSet<String>>> = std::sync::OnceLock::new();
+    struct Selesai(String);
+    impl Drop for Selesai {
+      fn drop(&mut self) {
+        if let Some(m) = BERJALAN.get() {
+          m.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+        }
+      }
+    }
+    if !BERJALAN.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).insert(key.uuid.clone()) {
+      return Ok(0);
+    }
+    let _selesai = Selesai(key.uuid.clone());
+    let milik = |c: &CueDirectChatRecord| c.provider_id.as_ref() == Some(&key.provider_id) && c.account_uuid == key.uuid;
+
+    let (proxy, tersimpan, teks_kopdar, folder) = {
+      let locked = self.inner.lock().await;
+      // Balasan untuk Kopdar sendiri masih berjalan. Diperiksa lagi pada kesempatan berikutnya.
+      if locked.in_flight_protocol_muse.get(key).is_some_and(|n| *n > 0) {
+        return Ok(0);
+      }
+      let acc = locked.store.accounts.iter().find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
+        .ok_or("未找到对应的账号记录")?;
+      let proxy = Self::resolve_account_effective_proxy(&locked.store, acc)?;
+      let pesan = || locked.store.cue_direct_chats.iter().filter(|c| milik(c)).flat_map(|c| &c.messages);
+      let tersimpan: HashMap<String, String> = pesan()
+        .filter_map(|m| m.remote_id.clone().map(|i| (i, m.content.clone()))).collect();
+      let mut teks: Vec<String> = pesan().filter(|m| m.role != "user").rev().take(60).map(|m| m.content.clone()).collect();
+      for g in &locked.store.group_chats {
+        teks.extend(g.messages.iter().rev().filter(|m| m.sender.as_ref() == Some(key)).take(40).map(|m| m.content.clone()));
+      }
+      (proxy, tersimpan, teks, locked.app_data_dir.clone())
+    };
+    let cookie = self.read_protocol_cookie_header_for_key(app, key).await?;
+    if cookie.trim().is_empty() {
+      return Ok(0);
+    }
+    let (hasil, mut media) =
+      crate::protocol_muse::ambil_masuk(proxy.as_ref(), &cookie, &key.uuid, &tersimpan, &teks_kopdar).await?;
+    for m in media.values_mut() {
+      *m = Self::cache_group_media_attachments(&folder, &key.provider_id, proxy.as_ref(), &cookie, std::mem::take(m)).await;
+    }
+
+    let kini = now_ms();
+    let mut kabar: Option<(String, String)> = None;
+    let mut jumlah_susulan = 0usize;
+    let jumlah = hasil.baru.len();
+    {
+      let mut locked = self.inner.lock().await;
+      // Pengguna mengirim pesan dari Kopdar selama riwayat dibaca: posisinya belum pasti, jadi diulang nanti.
+      if locked.in_flight_protocol_muse.get(key).is_some_and(|n| *n > 0) {
+        return Ok(0);
+      }
+      let Some(nama) = locked.store.accounts.iter().find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid).map(|a| a.alias.clone()) else {
+        return Ok(0);
+      };
+      if jumlah > 0 || !hasil.perbarui.is_empty() {
+        if !locked.store.cue_direct_chats.iter().any(milik) {
+          locked.store.cue_direct_chats.push(CueDirectChatRecord {
+            provider_id: Some(key.provider_id.clone()),
+            account_uuid: key.uuid.clone(),
+            ..Default::default()
+          });
+        }
+        let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| milik(c)) else { return Ok(0) };
+        for (id, teks) in hasil.perbarui {
+          if let Some(m) = chat.messages.iter_mut().find(|m| m.remote_id.as_deref() == Some(&id)) {
+            m.content = teks;
+          }
+        }
+        let mut sebelumnya = 0;
+        for m in hasil.baru {
+          // urutan dari Muse dipertahankan walau jam ponsel dan jam Muse berbeda
+          let waktu = m.waktu_ms.unwrap_or(kini).min(kini).max(sebelumnya);
+          sebelumnya = waktu;
+          if matches!(m.asal, crate::muse_masuk::Asal::TindakLanjut(_)) {
+            jumlah_susulan += 1;
+            kabar = Some((
+              crate::kopdar::nama_pengirim(&nama),
+              Self::format_notification_preview(&crate::muse_pilihan::polos(&m.teks), media.contains_key(&m.id), false),
+            ));
+          }
+          let pesan = GroupChatMessage {
+            id: format!("masuk-{}", Uuid::new_v4().simple()),
+            role: if m.pengguna { "user" } else { "assistant" }.to_string(),
+            sender: (!m.pengguna).then(|| key.clone()),
+            sender_name: if m.pengguna { "Anda".to_string() } else { nama.clone() },
+            content: m.teks,
+            created_at_ms: waktu,
+            status: GroupReplyStatus::Done,
+            targets: if m.pengguna { vec![key.clone()] } else { Vec::new() },
+            error: None,
+            stage_label: Some(m.asal.label()),
+            hop_depth: 0,
+            auto_routed_channel: None,
+            media: media.remove(&m.id).unwrap_or_default(),
+            pending_approval: None,
+            remote_id: Some(m.id),
+            note_actions: Vec::new(),
+            reply_to_id: None,
+            task: None,
+          };
+          sisipkan_menurut_waktu(&mut chat.messages, pesan);
+        }
+        locked.persist_or_notify(MessageWrites::All);
+        let snap = Self::snapshot_from_locked(&locked);
+        drop(locked);
+        self.emit_snapshot(app, &snap);
+      }
+    }
+    crate::muse_masuk::simpan_posisi(&key.uuid, hasil.posisi);
+    if let Some((judul, isi)) = kabar {
+      let isi = if jumlah_susulan > 1 { format!("{jumlah_susulan} pesan baru: {isi}") } else { isi };
+      self.notify_ai_reply(app, "direct", judul, isi, Some(key.provider_id.as_str().to_string()), Some(key.uuid.clone()), None).await;
+    }
+    Ok(jumlah)
   }
 
   /// Baca tanda pengenal akun dari Muse, lalu simpan.

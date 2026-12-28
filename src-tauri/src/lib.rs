@@ -11,6 +11,7 @@ mod im_channel;
 #[cfg(desktop)]
 mod mcp_bridge;
 mod muse_browser;
+mod muse_masuk;
 mod muse_pilihan;
 mod note_agent;
 mod platform;
@@ -3260,6 +3261,7 @@ pub fn run() {
       kopdar::kopdar_topik_hapus,
       kopdar::kopdar_ponsel,
       kopdar::kopdar_cek_akun,
+      kopdar::kopdar_ambil_masuk,
       get_manager_state,
       select_provider,
       add_account,
