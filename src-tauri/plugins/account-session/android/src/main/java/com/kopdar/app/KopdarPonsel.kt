@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
@@ -193,6 +194,9 @@ internal object KopdarNotifikasi {
 /** Alarm jadwal otomasi. Pengirimannya tetap dilakukan Kopdar, alarm hanya membangunkan ponsel tepat waktu. */
 internal object KopdarJadwal {
     private const val KODE_ALARM = 7301
+    private const val KODE_PESAN = 7303
+    private const val JEDA_PESAN = 15 * 60_000L
+    const val PERIKSA_PESAN = "com.kopdar.app.PERIKSA_PESAN"
 
     /** `true` selama Kopdar berjalan dan bisa mengirim sendiri. */
     @Volatile
@@ -235,7 +239,7 @@ internal object KopdarJadwal {
 
     fun teksBerikutnya(context: Context): String {
         val waktu = berikutnya(simpanan(context).getString("jadwal", "[]") ?: "[]", Calendar.getInstance())
-            ?: return "Tidak ada otomasi terjadwal"
+            ?: return "Pesan dari Muse diperiksa berkala"
         return String.format(
             Locale.ROOT, "Otomasi berikutnya pukul %02d.%02d", waktu.get(Calendar.HOUR_OF_DAY), waktu.get(Calendar.MINUTE),
         )
@@ -256,6 +260,27 @@ internal object KopdarJadwal {
         } else {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, waktu.timeInMillis, tanda)
         }
+    }
+
+    /**
+     * Bangunkan ponsel secara berkala supaya pesan dari Muse bisa diperiksa. Waktunya tidak perlu tepat, jadi Android
+     * boleh menggabungkannya dengan tugas lain untuk menghemat baterai.
+     */
+    fun pasangPesan(context: Context) {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+        val tanda = PendingIntent.getBroadcast(
+            context, KODE_PESAN, Intent(context, KopdarAlarmReceiver::class.java).setAction(PERIKSA_PESAN),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        alarm.cancel(tanda)
+        if (!berjalan || !simpanan(context).getBoolean("latar", false)) return
+        alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + JEDA_PESAN, tanda)
+    }
+
+    /** Cukup untuk satu pemeriksaan semua akun. */
+    fun jagaPemeriksaan(context: Context) {
+        val daya = context.applicationContext.getSystemService(PowerManager::class.java) ?: return
+        daya.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kopdar:pesan").acquire(75_000L)
     }
 
     /** Jaga prosesor tetap menyala sebentar supaya pengiriman dan balasannya selesai. */
@@ -289,6 +314,12 @@ internal object KopdarJadwal {
 
 class KopdarAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == KopdarJadwal.PERIKSA_PESAN) {
+            // Pemeriksaannya dilakukan Kopdar begitu prosesornya bangun. Jika Kopdar sudah mati, alarmnya berhenti sendiri.
+            KopdarJadwal.pasangPesan(context)
+            if (KopdarJadwal.berjalan && !KopdarJadwal.terlihat) KopdarJadwal.jagaPemeriksaan(context)
+            return
+        }
         KopdarJadwal.pasang(context)
         // Tanpa layanan latar belakang, Android membekukan Kopdar begitu layarnya ditutup.
         val latar = KopdarJadwal.simpanan(context).getBoolean("latar", false)
@@ -456,6 +487,7 @@ class KopdarPlugin(private val activity: Activity) : Plugin(activity) {
             try {
                 KopdarJadwal.simpanan(activity).edit().putBoolean("latar", a.latar).putString("jadwal", a.jadwal).apply()
                 KopdarJadwal.pasang(activity)
+                KopdarJadwal.pasangPesan(activity)
                 KopdarJadwal.layanan(activity, a.latar)
                 invoke.resolve(JSObject())
             } catch (t: Throwable) {

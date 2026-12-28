@@ -97,6 +97,10 @@ function hitungBaru(id, pesan, dikenal) {
   if (tambah && dibuka() !== id) un[id] = (un[id] || 0) + tambah;
 }
 const kenal = {};
+/* pesan yang diambil di latar belakang tetap dihitung belum dibaca walau Kopdar dimulai ulang saat dibuka */
+const terakhir = lokal.get('masuk', {});
+const kenalAwal = (id, l) => terakhir[id] == null ? undefined : new Set(l.filter(m => !(m.id.startsWith('masuk-') && !terakhir[id].includes(m.id))).map(m => m.id));
+const catatMasuk = (id, l) => { const n = l.filter(m => m.id.startsWith('masuk-')).slice(-80).map(m => m.id); if (n.join() !== (terakhir[id] || ['-']).join()) { terakhir[id] = n; lokal.set('masuk', terakhir); } };
 
 /* email menentukan jika keduanya diketahui. Jika tidak, komputer awan Muse yang dipakai, karena setiap akun punya satu */
 const akunSama = (a, b) => !!a && !!b && (a.email && b.email ? a.email === b.email : (!!a.vm && a.vm === b.vm) || (!!a.reset && a.reset === b.reset));
@@ -116,7 +120,7 @@ export function susun() {
   const CH = [];
   for (const a of akun) {
     const c = (s.cueDirectChats || []).find(c => c.providerId === 'muse' && c.accountUuid === a.uuid), l = c?.messages || [], kunci = kunciDm(a.uuid, c?.activeTopicId);
-    hitungBaru(a.uuid, l, kenal[a.uuid]); kenal[a.uuid] = new Set([...(kenal[a.uuid] || []), ...l.map(m => m.id)]);
+    hitungBaru(a.uuid, l, kenal[a.uuid] || kenalAwal(a.uuid, l)); catatMasuk(a.uuid, l); kenal[a.uuid] = new Set([...(kenal[a.uuid] || []), ...l.map(m => m.id)]);
     kerja(a.uuid, l, [a.uuid]);
     CH.push({ id: a.uuid, k: 'dm', kunci, ms: isi(kunci, l), tj: c?.activeTopicTitle || null, un: un[a.uuid] || 0, pin: sem.includes(a.uuid), tl: (c?.archivedTopics || []).map(t => ({ id: t.id, t: teks(t.title, 'Topik lama'), kunci: kunciDm(a.uuid, t.id), jml: t.messages.length + (s.historyStarts?.[kunciDm(a.uuid, t.id)] || 0), d: tgl(t.updatedAtMs) })) });
   }

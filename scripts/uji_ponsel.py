@@ -261,6 +261,8 @@ def tutup():
     periksa("digeser")
     sh("logcat -c"); time.sleep(170)
     kunci = sh("dumpsys power | grep Kopdar").strip()
+    alarm = sh("dumpsys alarm | grep -A3 PERIKSA_PESAN | head -8")
+    lulus("PERIKSA_PESAN" in alarm, "alarm pemeriksaan pesan terpasang", alarm)
     lulus("Kopdar:balasan" in kunci, "otomasi terkirim dan Android menjawab panggilan Rust", kunci)
     print("notifikasi:", sh(f"dumpsys notification --noredact | grep -E 'pkg={APP}|android.t(itle|ext)=' | head -12"))
     print("log:", sh("logcat -d | grep -iE 'tauri|kopdar|RustStdout' | tail -25"))
@@ -275,7 +277,32 @@ def tutup():
     buka(); foto("32-tanpa-latar"); print("buka setelah mati:", repr(js("document.querySelector('#view')?.innerText.slice(0,60)")))
 
 
-SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik), ("ketikchat", ketikchat), ("tutup", tutup))
+def pesan():
+    """Kopdar digeser dan layarnya mati: alarm harus membangunkannya untuk memeriksa pesan Muse."""
+    inv = "window.__TAURI_INTERNALS__.invoke"
+    sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+    sh(f"dumpsys deviceidle whitelist +{APP}")
+    print("latar:", js(f"{inv}('kopdar_atur',{{latar:true}}).then(x=>x.latar)")); time.sleep(3)
+    pid = sh(f"pidof {APP}").strip()
+    sh("input keyevent 3"); time.sleep(2)
+    t = re.search(rf"Task\{{\S+ #(\d+)[^\n]*{re.escape(APP)}", sh("dumpsys activity activities"))
+    print("geser", t and t[1], sh(f"am stack remove {t[1]}") if t else "TIDAK ADA")
+    sh("logcat -G 8M"); sh("logcat -c")
+    sh("dumpsys battery unplug"); sh("input keyevent 223"); time.sleep(5)
+    print("tidur:", sh("dumpsys deviceidle force-idle"))
+    for menit in range(1, 21):
+        time.sleep(60)
+        log = sh("logcat -d | grep 'pesan Muse diperiksa'").strip()
+        if log:
+            break
+    print("daya:", sh("dumpsys power | grep Kopdar"))
+    print("alarm:", sh("dumpsys alarm | grep -A4 PERIKSA_PESAN | head -12"))
+    ok = bool(log) and sh(f"pidof {APP}").strip() == pid
+    print("@@KETIK LULUS" if ok else "@@RUSAK", f"pesan: diperiksa setelah {menit} menit saat ponsel tidur", log[-200:])
+    sh("dumpsys deviceidle unforce"); sh("dumpsys battery reset"); sh("input keyevent 224")
+
+
+SEMUA = (("mulai", mulai), ("pembaruan", pembaruan), ("muse", muse), ("putus", putus), ("gelap", gelap), ("otomasi", otomasi), ("ketik", ketik), ("ketikchat", ketikchat), ("tutup", tutup), ("pesan", pesan))
 PILIH = os.environ.get("LANGKAH", "").split()
 for n, f in SEMUA:
     if PILIH and n not in PILIH:

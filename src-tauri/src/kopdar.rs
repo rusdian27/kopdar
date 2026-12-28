@@ -568,8 +568,20 @@ pub fn mulai(app: &AppHandle, mgr: &Arc<SessionManager>, folder: PathBuf) {
   let (app, mgr) = (app.clone(), Arc::clone(mgr));
   tauri::async_runtime::spawn(async move {
     pasang_latar(&app).await;
+    let mut pesan = Local::now().timestamp();
     loop {
       tokio::time::sleep(Duration::from_secs(15)).await;
+      // Dihitung dengan jam ponsel, karena penghitung waktu proses berhenti selama ponsel tidur.
+      let kini = Local::now().timestamp();
+      if TERLIHAT.load(Ordering::SeqCst) {
+        // selama layarnya terbuka, tampilan yang memeriksa
+        pesan = kini;
+      } else if waktunya_periksa(simpanan().latar, pesan, kini) {
+        pesan = kini;
+        let (app, mgr) = (app.clone(), Arc::clone(&mgr));
+        eprintln!("pesan Muse diperiksa di latar belakang");
+        tauri::async_runtime::spawn(async move { ambil_masuk(&app, &mgr, None).await });
+      }
       putaran(&app, &mgr).await;
     }
   });
@@ -917,10 +929,19 @@ pub async fn kopdar_cek_akun(app: AppHandle, mgr: State<'_, Arc<SessionManager>>
 #[tauri::command]
 pub async fn kopdar_ambil_masuk(app: AppHandle, mgr: State<'_, Arc<SessionManager>>, webview: tauri::Webview, uuid: Option<String>) -> Result<usize, String> {
   hanya_utama(&webview)?;
+  Ok(ambil_masuk(&app, &mgr, uuid).await)
+}
+
+/// Pesan Muse diperiksa tiap 15 menit di latar belakang. Alarm Android bisa datang sedikit lebih awal dari hitungan ini.
+fn waktunya_periksa(latar: bool, terakhir: i64, kini: i64) -> bool {
+  latar && (kini - terakhir >= 14 * 60 || kini < terakhir)
+}
+
+async fn ambil_masuk(app: &AppHandle, mgr: &Arc<SessionManager>, uuid: Option<String>) -> usize {
   let mut tugas = Vec::new();
   for (key, _) in mgr.akun_muse_aktif().await {
     if uuid.as_ref().is_none_or(|u| *u == key.uuid) {
-      let (app, mgr) = (app.clone(), Arc::clone(&mgr));
+      let (app, mgr) = (app.clone(), Arc::clone(mgr));
       tugas.push(tauri::async_runtime::spawn(async move { mgr.ambil_pesan_muse(&app, &key).await }));
     }
   }
@@ -932,7 +953,7 @@ pub async fn kopdar_ambil_masuk(app: AppHandle, mgr: State<'_, Arc<SessionManage
       Err(e) => eprintln!("pesan masuk: {e}"),
     }
   }
-  Ok(jumlah)
+  jumlah
 }
 
 #[tauri::command]
@@ -1042,6 +1063,15 @@ mod tests {
 
   fn w(s: &str) -> NaiveDateTime {
     NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap()
+  }
+
+  #[test]
+  fn pesan_diperiksa_berkala_hanya_dengan_latar_belakang() {
+    assert!(!waktunya_periksa(false, 0, 9_999));
+    assert!(!waktunya_periksa(true, 1_000, 1_000 + 13 * 60));
+    assert!(waktunya_periksa(true, 1_000, 1_000 + 15 * 60));
+    // jam ponsel dimundurkan
+    assert!(waktunya_periksa(true, 5_000, 1_000));
   }
 
   #[test]
