@@ -163,6 +163,7 @@ export const temuanUI = l => l.map(t => { const o = dariKunci(t.pemilik); return
 /* gambar dan video dari penyimpanan aplikasi */
 const blob = new Map(), jalan = new Map(); let antre = [], sibuk = 0;
 export const alamat = c => blob.get(c) || '';
+export async function berkasMedia(c) { const r = await invoke('load_cached_media', { cacheFile: c }); return new Blob([Uint8Array.from(atob(r.dataBase64), x => x.charCodeAt(0))], { type: r.mimeType }); }
 export function muatMedia(c) {
   if (blob.has(c)) return Promise.resolve(blob.get(c));
   if (jalan.has(c)) return jalan.get(c);
