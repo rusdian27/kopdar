@@ -23,17 +23,17 @@ const DEFAULT_MUSE_NOISE_WS: &str = "wss://hatch.metaaivm.com/v1/noise";
 const DEFAULT_MUSE_SUB_ACTION_ID: &str = "40e0249eeae158685b6a8d0c3b203f53dd4f2c7d63";
 const NOISE_PATTERN: &str = "Noise_XX_25519_AESGCM_SHA256";
 const MAX_NOISE_CHUNK: usize = 60_000;
-const MUSE_FS_CHUNK_BYTES: usize = 262_144;
-const MUSE_INLINE_SINGLE_IMAGE_MAX: usize = 2 * 1024 * 1024;
-const MUSE_INLINE_TOTAL_IMAGE_MAX: usize = 3 * 1024 * 1024;
-const MUSE_SINGLE_WRITE_FALLBACK_MAX: usize = 8 * 1024 * 1024;
-#[cfg(desktop)]
 const MAKS_BERKAS: usize = 48 * 1024 * 1024;
 /// Waktu unduh satu video selama balasan ditunggu, dan saat pengguna memintanya sendiri.
 const BATAS_UNDUH: Duration = Duration::from_secs(75);
 const BATAS_UNDUH_ULANG: Duration = Duration::from_secs(300);
 /// Berkas yang diketahui tempatnya di Muse tetapi belum berhasil diunduh.
 const AWAL_TUNDA: &str = "kopdar-tunda:";
+const MUSE_FS_CHUNK_BYTES: usize = 262_144;
+const MUSE_INLINE_SINGLE_IMAGE_MAX: usize = 2 * 1024 * 1024;
+const MUSE_INLINE_TOTAL_IMAGE_MAX: usize = 3 * 1024 * 1024;
+const MUSE_SINGLE_WRITE_FALLBACK_MAX: usize = 8 * 1024 * 1024;
+#[cfg(desktop)]
 const MUSE_MAX_LOCAL_STREAM_BYTES: u64 = 200 * 1024 * 1024;
 const CREDS_CACHE_TTL: Duration = Duration::from_secs(240);
 const SERVICE_DAEMON: u64 = 0;
