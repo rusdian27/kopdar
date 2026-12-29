@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-kopdar-ambil-media"
+description = "Enables the kopdar_ambil_media command without any pre-configured scope."
+commands.allow = ["kopdar_ambil_media"]
+
+[[permission]]
+identifier = "deny-kopdar-ambil-media"
+description = "Denies the kopdar_ambil_media command without any pre-configured scope."
+commands.deny = ["kopdar_ambil_media"]

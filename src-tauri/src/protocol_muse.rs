@@ -28,6 +28,12 @@ const MUSE_INLINE_SINGLE_IMAGE_MAX: usize = 2 * 1024 * 1024;
 const MUSE_INLINE_TOTAL_IMAGE_MAX: usize = 3 * 1024 * 1024;
 const MUSE_SINGLE_WRITE_FALLBACK_MAX: usize = 8 * 1024 * 1024;
 #[cfg(desktop)]
+const MAKS_BERKAS: usize = 48 * 1024 * 1024;
+/// Waktu unduh satu video selama balasan ditunggu, dan saat pengguna memintanya sendiri.
+const BATAS_UNDUH: Duration = Duration::from_secs(75);
+const BATAS_UNDUH_ULANG: Duration = Duration::from_secs(300);
+/// Berkas yang diketahui tempatnya di Muse tetapi belum berhasil diunduh.
+const AWAL_TUNDA: &str = "kopdar-tunda:";
 const MUSE_MAX_LOCAL_STREAM_BYTES: u64 = 200 * 1024 * 1024;
 const CREDS_CACHE_TTL: Duration = Duration::from_secs(240);
 const SERVICE_DAEMON: u64 = 0;
@@ -1589,7 +1595,9 @@ impl MuseNoiseConn {
     raw_path: &str,
     max_bytes: usize,
     allow_thumbnail: bool,
+    batas: Duration,
   ) -> Option<(Vec<u8>, Option<String>)> {
+    let tenggat = tokio::time::Instant::now() + batas;
     let Some(rel) = normalize_muse_daemon_rel_path(raw_path) else {
       return None;
     };
@@ -1657,11 +1665,14 @@ impl MuseNoiseConn {
       if encoded_rel.is_empty() {
         continue;
       }
+      if tokio::time::Instant::now() >= tenggat {
+        break;
+      }
       let raw_endpoint = format!("/fs/raw/{encoded_rel}");
       let abs_fs_path = format!("/{cand_rel}");
 
       match self
-        .unary_raw(SERVICE_DAEMON, "GET", &raw_endpoint, &[], Duration::from_secs(15))
+        .unary_raw(SERVICE_DAEMON, "GET", &raw_endpoint, &[], tenggat.saturating_duration_since(tokio::time::Instant::now()))
         .await
       {
         Ok((st, bytes)) if (200..300).contains(&st) => {
@@ -1684,7 +1695,7 @@ impl MuseNoiseConn {
             "POST",
             "/fs/read",
             read_body.as_bytes(),
-            Duration::from_secs(15),
+            tenggat.saturating_duration_since(tokio::time::Instant::now()),
           )
           .await
         {
@@ -3663,6 +3674,13 @@ async fn resolve_muse_media_candidates(
         continue;
       }
     }
+    let besar = matches!(cand.kind.as_str(), "video" | "audio");
+    if besar && state.batas_unduh.is_none() && !matches!(cand.source, MuseMediaSource::DataUrl(_)) {
+      if !state.tertunda.iter().any(|t| t.dedup_key == cand.dedup_key) {
+        state.tertunda.push(cand);
+      }
+      continue;
+    }
     state.seen_media_keys.insert(cand.dedup_key.clone());
     match cand.source {
       MuseMediaSource::DataUrl(data_url) => {
@@ -3683,10 +3701,11 @@ async fn resolve_muse_media_candidates(
         let max_bytes = if cand.kind == "image" {
           12 * 1024 * 1024
         } else {
-          25 * 1024 * 1024
+          MAKS_BERKAS
         };
+        let batas = if besar { state.batas_unduh.unwrap_or(BATAS_UNDUH) } else { Duration::from_secs(25) };
         if let Some((bytes, detected_mime)) = conn
-          .fetch_daemon_file_bytes(&path, max_bytes, cand.kind == "image")
+          .fetch_daemon_file_bytes(&path, max_bytes, cand.kind == "image", batas)
           .await
         {
           let mime = cand
@@ -3747,6 +3766,21 @@ async fn resolve_muse_media_candidates(
             state.media.push(GroupMediaAttachment {
               kind: cand.kind,
               url: final_url,
+              mime_type: cand.mime_type,
+              name: cand.name,
+              local_path: None,
+              text_preview: None,
+              size_bytes: None,
+              sync_blob_sha256: None,
+            });
+          }
+        } else {
+          // Berkas yang baru dibuat kadang belum siap. Kesempatan berikutnya pada giliran ini boleh mencobanya lagi.
+          state.seen_media_keys.remove(&cand.dedup_key);
+          if besar {
+            state.media.push(GroupMediaAttachment {
+              kind: cand.kind,
+              url: format!("{AWAL_TUNDA}{path}"),
               mime_type: cand.mime_type,
               name: cand.name,
               local_path: None,
@@ -3901,6 +3935,11 @@ fn extract_current_turn_history_media_candidates(
       }
     }
   }
+  if out.is_empty() {
+    for entry in muse_history_turn(hist_val, sent_node_id, Some(seen_message_ids)) {
+      cari_video(entry, 0, &mut out, &mut seen);
+    }
+  }
   out
 }
 
@@ -3978,7 +4017,7 @@ pub async fn ambil_masuk(
   let mut hasil = crate::muse_masuk::pilih(riwayat, catatan.posisi.get(uuid), &catatan, tersimpan, teks_kopdar);
   let mut media = HashMap::new();
   for m in &mut hasil.baru {
-    let calon = collect_muse_media_candidates(&m.mentah);
+    let calon = calon_media(&[&m.mentah]);
     let mut state = keadaan_baru(String::new(), None);
     state.reply_text = m.teks.clone();
     if !calon.is_empty() {
@@ -3987,8 +4026,9 @@ pub async fn ambil_masuk(
     if !m.pengguna && (m.teks.contains('[') || m.mentah.to_string().contains("browser")) {
       state.seen_message_ids.insert(m.id.clone());
       finalize_muse_reply_media(&mut conn, proxy_url, cookie_header, &mut state).await;
-      m.teks = state.reply_text;
+      m.teks = state.reply_text.clone();
     }
+    unduh_tertunda(&mut conn, proxy_url, cookie_header, &mut state, BATAS_UNDUH).await;
     if !state.media.is_empty() {
       media.insert(m.id.clone(), state.media);
     }
@@ -4163,12 +4203,151 @@ async fn finalize_muse_reply_media(
   } else if menyebut_browser {
     crate::kopdar::simpan_data_pilihan(&sumber_browser);
   }
+  unduh_tertunda(conn, proxy_url, cookie_header, state, BATAS_UNDUH).await;
+}
+
+async fn unduh_tertunda(
+  conn: &mut MuseNoiseConn,
+  proxy_url: Option<&url::Url>,
+  cookie_header: &str,
+  state: &mut MuseStreamState,
+  batas: Duration,
+) {
+  let tertunda = std::mem::take(&mut state.tertunda);
+  if !tertunda.is_empty() {
+    state.batas_unduh = Some(batas);
+    resolve_muse_media_candidates(conn, proxy_url, cookie_header, tertunda, state).await;
+  }
+}
+
+/// Cari video yang disebut di bagian mana pun, untuk bentuk data Muse yang belum dikenal.
+fn cari_video(v: &Value, dalam: u8, out: &mut Vec<MuseMediaCandidate>, seen: &mut HashMap<String, usize>) {
+  if dalam > 20 || out.len() >= 4 {
+    return;
+  }
+  match v {
+    Value::String(s) => {
+      if let Some(v) = parse_maybe_json_value(v) {
+        return cari_video(&v, dalam + 1, out, seen);
+      }
+      // alamat utuh boleh memuat spasi, sedangkan di dalam kalimat dipisah per kata
+      let utuh = s.trim();
+      let alamat = !utuh.contains('\n') && (utuh.starts_with("https://") || is_muse_daemon_ref_str(utuh));
+      let kata: Vec<&str> = if alamat { vec![utuh] } else { s.split(|c: char| c.is_whitespace() || "\"'`<>()[]{}|,".contains(c)).collect() };
+      for kata in kata {
+        let bersih = kata.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+        if kata.len() > 4096 || !kata.contains('/') || ![".mp4", ".m4v", ".mov", ".webm"].iter().any(|e| bersih.ends_with(e)) {
+          continue;
+        }
+        if kata.starts_with("https://") && !is_muse_daemon_ref_str(kata) {
+          push_or_update_muse_candidate(out, seen, MuseMediaCandidate {
+            dedup_key: format!("url:{kata}"),
+            kind: "video".to_string(),
+            mime_type: infer_mime_from_ext(&bersih).map(ToString::to_string),
+            name: bersih.rsplit('/').next().map(ToString::to_string),
+            source: MuseMediaSource::HttpUrl(kata.to_string()),
+            fallback_http_url: None,
+          });
+        } else if !kata.starts_with("http://") {
+          push_daemon_candidate_from_path(out, seen, kata, Some("video"), None, None);
+        }
+      }
+    }
+    Value::Array(l) => l.iter().for_each(|x| cari_video(x, dalam + 1, out, seen)),
+    Value::Object(m) => m.values().for_each(|x| cari_video(x, dalam + 1, out, seen)),
+    _ => {}
+  }
+}
+
+/// Media dalam beberapa pesan. Pencarian luas hanya dipakai jika tidak ada satu pun yang dikenali.
+fn calon_media(entri: &[&Value]) -> Vec<MuseMediaCandidate> {
+  let (mut out, mut seen) = (Vec::new(), HashMap::new());
+  for e in entri {
+    for c in collect_muse_media_candidates(e) {
+      push_or_update_muse_candidate(&mut out, &mut seen, c);
+    }
+  }
+  if out.is_empty() {
+    for e in entri {
+      cari_video(e, 0, &mut out, &mut seen);
+    }
+  }
+  out
+}
+
+/// Pesan Muse yang isinya tersimpan sebagai `teks` di Kopdar, bersama semua pesan lain pada giliran yang sama.
+fn giliran_dari_teks<'a>(riwayat: &'a [Value], teks: &str, id: Option<&str>) -> Vec<&'a Value> {
+  let rapat = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+  let isi = rapat(teks);
+  let cocok = |e: &Value| {
+    history_entry_role(e) == "assistant"
+      && match id {
+        Some(id) => muse_field(e, "message_id").or_else(|| muse_field(e, "id")) == Some(id),
+        None => teks_riwayat(e).map(|t| rapat(&t)).is_some_and(|t| t.chars().count() >= 8 && isi.contains(&t)),
+      }
+  };
+  let Some(i) = riwayat.iter().rposition(cocok) else { return Vec::new() };
+  let pengguna = |e: &Value| history_entry_role(e) == "user";
+  let awal = riwayat[..i].iter().rposition(pengguna).map_or(0, |k| k + 1);
+  let akhir = riwayat[i..].iter().position(pengguna).map_or(riwayat.len(), |k| i + k);
+  riwayat[awal..akhir].iter().collect()
+}
+
+/// Ambil lagi gambar dan video sebuah balasan. `tunda` berisi berkas yang tempatnya sudah diketahui.
+pub async fn ambil_ulang_media(
+  proxy_url: Option<&url::Url>,
+  cookie_header: &str,
+  teks: &str,
+  id: Option<&str>,
+  tunda: &[GroupMediaAttachment],
+) -> Result<Vec<GroupMediaAttachment>, String> {
+  let client = build_protocol_http_client(proxy_url, 30)?;
+  let mut conn = match connect_muse_noise(&client, proxy_url, cookie_header).await {
+    ProtocolOutcome::Ok(c) => c,
+    ProtocolOutcome::NeedsAuth(e) | ProtocolOutcome::FallbackWebView(e) => return Err(e),
+    ProtocolOutcome::NeedsApproval { .. } => return Err("Muse 登录已过期".to_string()),
+  };
+  let mut state = keadaan_baru(String::new(), None);
+  state.reply_text = teks.to_string();
+  let (mut calon, mut seen) = (Vec::new(), HashMap::new());
+  for m in tunda {
+    if let Some(p) = m.url.strip_prefix(AWAL_TUNDA) {
+      push_daemon_candidate_from_path(&mut calon, &mut seen, p, Some(&m.kind), m.mime_type.as_deref(), m.name.as_deref());
+    }
+  }
+  if calon.is_empty() {
+    let path = muse_history_path_with_limit(None, 200);
+    let (status, isi) = conn.unary_json(SERVICE_DAEMON, "GET", &path, &[], Duration::from_secs(25)).await?;
+    if !(200..300).contains(&status) {
+      return Err(format!("riwayat Muse: HTTP {status}"));
+    }
+    let akar = unwrap_muse_api_result(&isi)?;
+    let akar = akar.get("data").unwrap_or(akar);
+    let riwayat = ["chat_events", "messages", "items"].iter().find_map(|k| akar.get(*k)).unwrap_or(akar)
+      .as_array().ok_or("riwayat Muse tidak terbaca")?;
+    let giliran = giliran_dari_teks(riwayat, teks, id);
+    if giliran.is_empty() {
+      return Err("Pesan ini sudah terlalu lama. Buka di muse.ai untuk melihatnya.".to_string());
+    }
+    calon = calon_media(&giliran);
+    if calon.is_empty() {
+      crate::kopdar::simpan_data_pilihan(&giliran.into_iter().cloned().collect::<Vec<_>>());
+      return Ok(Vec::new());
+    }
+  }
+  state.batas_unduh = Some(BATAS_UNDUH_ULANG);
+  resolve_muse_media_candidates(&mut conn, proxy_url, cookie_header, calon, &mut state).await;
+  Ok(state.media)
 }
 
 struct MuseStreamState {
   reply_text: String,
   media: Vec<GroupMediaAttachment>,
   seen_media_keys: HashSet<String>,
+  /// Video dan suara diunduh paling akhir supaya tidak menahan balasan yang masih mengalir.
+  tertunda: Vec<MuseMediaCandidate>,
+  /// `None` selama video masih harus ditunda.
+  batas_unduh: Option<Duration>,
   sent_node_id: String,
   session_id: Option<String>,
   execution_id: Option<String>,
@@ -5102,6 +5281,8 @@ fn keadaan_baru(sent_node_id: String, session_id: Option<String>) -> MuseStreamS
     reply_text: String::new(),
     media: Vec::new(),
     seen_media_keys: HashSet::new(),
+    tertunda: Vec::new(),
+    batas_unduh: None,
     sent_node_id,
     session_id,
     execution_id: None,
@@ -6230,6 +6411,32 @@ mod tests {
   }
 
   #[test]
+  fn video_ditemukan_walau_bentuk_datanya_belum_dikenal() {
+    use serde_json::json;
+    let e = json!({ "role": "assistant", "message_id": "v1", "display_text": "Video badai hujan jalan Jepang",
+      "aneh": { "aset": "{\"lokasi\":\"/home/hatch/workspace/out/badai final.mp4\",\"utama\":\"/home/hatch/workspace/out/badai.mp4\"}" } });
+    let c = calon_media(&[&e]);
+    assert_eq!(c.last().map(|c| (c.kind.as_str(), c.dedup_key.as_str())), Some(("video", "daemon:workspace/out/badai.mp4")));
+    let gambar = json!({ "content": [{ "type": "image", "path": "workspace/a.png" }], "catatan": "workspace/mentah.mp4" });
+    assert_eq!(calon_media(&[&gambar]).len(), 1, "potongan kerja tidak ikut jika medianya sudah dikenali");
+  }
+
+  #[test]
+  fn giliran_dicari_dari_isi_balasan() {
+    use serde_json::json;
+    let r = [
+      json!({ "role": "user", "display_text": "buat video" }),
+      json!({ "role": "assistant", "message_id": "a", "display_text": "Sudah jadi, tuan." }),
+      json!({ "role": "assistant", "message_id": "b", "display_text": "Video badai hujan" }),
+      json!({ "role": "user", "display_text": "terima kasih" }),
+      json!({ "role": "assistant", "message_id": "c", "display_text": "Sama-sama, tuan." }),
+    ];
+    assert_eq!(giliran_dari_teks(&r, "Sudah **jadi**, tuan.\n\nVideo badai hujan", None).len(), 2);
+    assert_eq!(giliran_dari_teks(&r, "x", Some("c")).len(), 1);
+    assert!(giliran_dari_teks(&r, "tidak ada", None).is_empty());
+  }
+
+  #[test]
   fn akses_dipakai_bersama_hanya_untuk_komputer_yang_sama() {
     let c = |vm: &str| MuseGatewayCreds { vm_id: vm.into(), gateway_url: "g".into(), auth_token: format!("t-{vm}"), notary_token: None };
     let cache = MUSE_CREDS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
@@ -6535,6 +6742,8 @@ mod tests {
     assert!(is_muse_subagent_event(&sub_ev, &sub_payload));
 
     let mut state = MuseStreamState {
+      tertunda: Vec::new(),
+      batas_unduh: None,
       reply_text: String::new(),
       media: Vec::new(),
       seen_media_keys: HashSet::new(),
@@ -6624,6 +6833,8 @@ mod tests {
   #[test]
   fn stale_subagent_state_resets_on_new_root_bubble_and_terminal_tool_keeps_settle() {
     let mut state = MuseStreamState {
+      tertunda: Vec::new(),
+      batas_unduh: None,
       reply_text: "正在做，好了发给你。".to_string(),
       media: Vec::new(),
       seen_media_keys: HashSet::new(),

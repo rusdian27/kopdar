@@ -44,7 +44,9 @@ const jenis = f => f.kind === 'image' ? 'img' : f.kind === 'video' ? 'vid' : 'do
 const namaBerkas = f => f.name?.trim() || (f.kind === 'image' ? 'Gambar' : f.kind === 'video' ? 'Video' : 'Berkas');
 /* halaman web yang dibaca Muse, tersimpan oleh versi lama dengan judul halaman sebagai nama */
 const halamanWeb = f => !/^(image|video|audio)$/.test(f.kind) && /^(text\/html|application\/xhtml)/i.test(f.mimeType || '') && !/\.x?html?$/i.test(f.name || '');
-export const mediaUI = l => (l || []).filter(f => !halamanWeb(f)).map(f => ({ k: jenis(f), n: namaBerkas(f), s: ukuran(f.sizeBytes), c: f.localPath || '', u: f.url || '', mime: f.mimeType || '' }));
+/* video atau suara yang belum berhasil diunduh dari Muse */
+const belumAda = f => !f.localPath && ((f.url || '').startsWith('kopdar-tunda:') || f.kind === 'video' && !(f.url || '').startsWith('data:'));
+export const mediaUI = l => (l || []).filter(f => !halamanWeb(f)).map(f => ({ k: belumAda(f) ? 'tunda' : jenis(f), n: namaBerkas(f), s: ukuran(f.sizeBytes), c: f.localPath || '', u: f.url || '', mime: f.mimeType || '' }));
 /* label tombol izin mengikuti keputusan yang dikirim, bukan teks bawaan layanan */
 const LABEL_IZIN = { allow: 'Izinkan', approve: 'Izinkan', allow_once: 'Izinkan sekali', allow_session: 'Izinkan untuk tugas ini', allow_always: 'Selalu izinkan', allow_always_scoped: 'Selalu izinkan', deny: 'Tolak', reject: 'Tolak', deny_always: 'Selalu tolak', continue: 'Lanjutkan' };
 const labelIzin = x => LABEL_IZIN[x.decision?.trim().toLowerCase()] || teks(x.label, x.destructive ? 'Tolak' : 'Izinkan');

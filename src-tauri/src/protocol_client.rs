@@ -583,7 +583,7 @@ pub async fn fetch_media_response(
   let system_proxy = proxy_url.is_none().then(
     hyper_util::client::proxy::matcher::Matcher::from_system,
   );
-  let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+  let deadline = tokio::time::Instant::now() + Duration::from_secs(90);
   let mut send_cookie = !cookie_header.trim().is_empty();
   for _ in 0..=5 {
     if !is_safe_public_url(url.as_str(), false)

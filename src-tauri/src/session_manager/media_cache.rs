@@ -534,7 +534,7 @@ impl SessionManager {
 
       if let Some((mime, bytes)) = Self::decode_data_url_bytes(&trimmed_url) {
         fetched_mime = Some(mime);
-        if bytes.len() <= 15 * 1024 * 1024 {
+        if bytes.len() <= 48 * 1024 * 1024 {
           bytes_opt = Some(bytes);
         }
       } else if let Some(mut response) = crate::protocol_client::fetch_media_response(
@@ -571,7 +571,7 @@ impl SessionManager {
             }
           }
         }
-        let max_bytes = if item.kind == "image" { 10 } else { 25 } * 1024 * 1024;
+        let max_bytes = if item.kind == "image" { 10 } else { 48 } * 1024 * 1024;
         bytes_opt = crate::protocol_client::read_media_bytes(&mut response, max_bytes).await;
       }
 
@@ -985,7 +985,7 @@ impl SessionManager {
     let safe_name = Self::validate_media_cache_filename(&cache_file)?.to_string();
     let path = self.ensure_media_cache_file_local(app, &safe_name).await?;
     let meta = std::fs::metadata(&path).map_err(|_| "缓存媒体文件不存在".to_string())?;
-    if meta.len() > 26 * 1024 * 1024 {
+    if meta.len() > 50 * 1024 * 1024 {
       return Err("缓存文件体积过大，请使用保存功能到本地查看".to_string());
     }
     let bytes = std::fs::read(&path).map_err(|e| format!("读取缓存媒体失败: {e}"))?;

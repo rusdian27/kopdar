@@ -3262,6 +3262,7 @@ pub fn run() {
       kopdar::kopdar_ponsel,
       kopdar::kopdar_cek_akun,
       kopdar::kopdar_ambil_masuk,
+      kopdar::kopdar_ambil_media,
       get_manager_state,
       select_provider,
       add_account,

@@ -568,6 +568,58 @@ impl SessionManager {
       .map(|a| (AccountKey { provider_id: a.provider_id.clone(), uuid: a.uuid.clone() }, a.alias.clone())).collect()
   }
 
+  /// Unduh ulang media sebuah balasan di chat pribadi akun `uuid`, atau di `grup` jika diisi.
+  pub async fn ambil_ulang_media(&self, app: &AppHandle, grup: Option<&str>, uuid: &str, pesan: &str) -> Result<usize, String> {
+    fn cari<'a>(store: &'a mut crate::storage::AccountsStoreFile, grup: Option<&str>, uuid: &str, pesan: &str) -> Option<&'a mut GroupChatMessage> {
+      let daftar = match grup {
+        Some(g) => &mut store.group_chats.iter_mut().find(|c| c.id == g)?.messages,
+        None => &mut store.cue_direct_chats.iter_mut()
+          .find(|c| c.account_uuid == uuid && c.provider_id.as_ref().is_some_and(|p| p.is_muse()))?.messages,
+      };
+      daftar.iter_mut().find(|m| m.id == pesan)
+    }
+    let (key, proxy, teks, id, lama, folder) = {
+      let mut locked = self.inner.lock().await;
+      let m = cari(&mut locked.store, grup, uuid, pesan).ok_or("Pesan tidak ditemukan.")?.clone();
+      let key = m.sender.clone().filter(|k| k.provider_id.is_muse()).ok_or("Pesan tidak ditemukan.")?;
+      let acc = locked.store.accounts.iter().find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
+        .ok_or("未找到对应的账号记录")?;
+      let proxy = Self::resolve_account_effective_proxy(&locked.store, acc)?;
+      (key, proxy, crate::muse_pilihan::polos(&m.content), m.remote_id, m.media, locked.app_data_dir.clone())
+    };
+    let cookie = self.read_protocol_cookie_header_for_key(app, &key).await?;
+    let baru = crate::protocol_muse::ambil_ulang_media(proxy.as_ref(), &cookie, &teks, id.as_deref(), &lama).await?;
+    let baru = Self::cache_group_media_attachments(&folder, &key.provider_id, proxy.as_ref(), &cookie, baru).await;
+    let gagal: Vec<_> = baru.iter().filter(|b| b.local_path.is_none() && matches!(b.kind.as_str(), "video" | "audio")).cloned().collect();
+    let baru: Vec<_> = baru.into_iter().filter(|b| {
+      b.local_path.is_some() && !lama.iter().any(|l| l.local_path.is_some() && l.kind == b.kind && l.size_bytes == b.size_bytes)
+    }).collect();
+    let jumlah = baru.len();
+    if jumlah > 0 {
+      let mut locked = self.inner.lock().await;
+      let Some(m) = cari(&mut locked.store, grup, uuid, pesan) else { return Ok(0) };
+      // tempat kosong diganti oleh berkas sejenis yang berhasil diunduh
+      m.media.retain(|l| l.local_path.is_some() || l.url.starts_with("data:") || !baru.iter().any(|b| b.kind == l.kind));
+      m.media.extend(baru);
+      locked.persist_or_notify(MessageWrites::All);
+      let snap = Self::snapshot_from_locked(&locked);
+      drop(locked);
+      self.emit_snapshot(app, &snap);
+    } else if !gagal.is_empty() {
+      // berkasnya ada di Muse, hanya unduhannya yang gagal: sediakan tempat untuk dicoba lagi
+      let mut locked = self.inner.lock().await;
+      if let Some(m) = cari(&mut locked.store, grup, uuid, pesan) {
+        m.media.extend(gagal.into_iter().filter(|g| !lama.iter().any(|l| l.url == g.url)));
+        locked.persist_or_notify(MessageWrites::All);
+        let snap = Self::snapshot_from_locked(&locked);
+        drop(locked);
+        self.emit_snapshot(app, &snap);
+      }
+      return Err("Video ada di Muse, tetapi unduhannya terputus. Coba lagi dengan koneksi yang lebih stabil.".to_string());
+    }
+    Ok(jumlah)
+  }
+
   /// Ambil pesan dari aplikasi Muse ke chat pribadi akun ini. Grup tidak pernah disentuh.
   pub async fn ambil_pesan_muse(&self, app: &AppHandle, key: &AccountKey) -> Result<usize, String> {
     static BERJALAN: std::sync::OnceLock<std::sync::Mutex<HashSet<String>>> = std::sync::OnceLock::new();

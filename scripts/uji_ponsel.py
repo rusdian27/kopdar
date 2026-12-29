@@ -250,6 +250,8 @@ def tutup():
     lulus(cek == "null", "pemeriksaan akun ganda diizinkan", cek)
     cek = js(f"{inv}('kopdar_ambil_masuk',{{uuid:null}}).then(x=>JSON.stringify(x),e=>'GALAT '+e)")
     lulus(cek == "0", "pengambilan pesan Muse diizinkan", cek)
+    cek = js(f"{inv}('kopdar_ambil_media',{{grup:null,uuid:'x',pesan:'y'}}).then(x=>JSON.stringify(x),e=>'GALAT '+e)")
+    lulus("tidak ditemukan" in str(cek), "pengambilan ulang video diizinkan", cek)
     sh("input keyevent 3"); time.sleep(4); periksa("Home")
     buka()
     jam = sh("date -d @$(($(date +%s)+150)) +%H:%M").strip()

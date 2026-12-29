@@ -956,6 +956,14 @@ async fn ambil_masuk(app: &AppHandle, mgr: &Arc<SessionManager>, uuid: Option<St
   jumlah
 }
 
+/// Ambil lagi gambar dan video sebuah balasan Muse. Mengembalikan jumlah berkas yang berhasil disimpan.
+#[tauri::command]
+pub async fn kopdar_ambil_media(app: AppHandle, mgr: State<'_, Arc<SessionManager>>, webview: tauri::Webview, grup: Option<String>, uuid: String, pesan: String) -> Result<usize, String> {
+  hanya_utama(&webview)?;
+  let mgr = Arc::clone(&mgr);
+  mgr.ambil_ulang_media(&app, grup.as_deref(), &uuid, &pesan).await
+}
+
 #[tauri::command]
 pub async fn kopdar_galeri(mgr: State<'_, Arc<SessionManager>>, webview: tauri::Webview) -> Result<Vec<Temuan>, String> {
   hanya_utama(&webview)?;
